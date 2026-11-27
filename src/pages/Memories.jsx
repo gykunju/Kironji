@@ -29,7 +29,8 @@ import {
   getCoupleSettings,
   saveImageToDevice,
 } from "../lib/coupleStore";
-import { sendCoupleNotification } from "../lib/notifications";
+import { broadcastCoupleEvent } from "../lib/notifications";
+import KiMiLoader from "../components/KiMiLoader";
 
 const LOCAL_COLLECTIONS_KEY = "kironji_smart_collections_v1";
 const LOCAL_GALLERY_PHOTOS_KEY = "kironji_smart_gallery_photos_v1";
@@ -85,9 +86,16 @@ function Memories() {
   const fileInputRef = useRef(null);
 
   useEffect(() => {
-    if (user) {
-      loadGalleryData();
-    }
+    if (!user) return;
+    loadGalleryData();
+    const onSync = (e) => {
+      const t = e.detail?.type;
+      if (t === "collection" || t === "collection_photo" || t === "memories_db" || t === "photos_db") {
+        loadGalleryData();
+      }
+    };
+    window.addEventListener("kimi-sync", onSync);
+    return () => window.removeEventListener("kimi-sync", onSync);
   }, [user]);
 
   const loadGalleryData = async () => {
@@ -99,7 +107,9 @@ function Memories() {
 
     setCollections(localCols);
     setPhotos(localPhos);
-    setLoading(false);
+    if (localCols.length > 0 || localPhos.length > 0) {
+      setLoading(false);
+    }
 
     try {
       const [{ data: memData }, { data: photoData }] = await withTimeout(
@@ -157,6 +167,8 @@ function Memories() {
       setPhotos(mergedPhos);
     } catch {
       // Keep instant local data
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -211,12 +223,7 @@ function Memories() {
       event_date: new Date().toISOString().split("T")[0],
     });
     setShowCreateCollection(false);
-    sendCoupleNotification(
-      "New Gallery Collection",
-      `"${created.title}" album was created.`,
-      "/memories",
-      "kironji-collection"
-    );
+    broadcastCoupleEvent("collection", created, user.id);
 
     safeSupabaseWrite("memories", () =>
       supabase.from("memories").insert([
@@ -301,11 +308,10 @@ function Memories() {
       review: "",
     });
     setShowAddPhoto(false);
-    sendCoupleNotification(
-      "Photo Added to Collection",
-      `Added to "${selectedCollection.title}".`,
-      "/memories",
-      "kironji-collection-photo"
+    broadcastCoupleEvent(
+      "collection_photo",
+      { ...savedPhoto, albumTitle: selectedCollection.title },
+      user.id
     );
 
     safeSupabaseWrite("photos", () =>
@@ -650,7 +656,7 @@ function Memories() {
                         setNewPhoto({ ...newPhoto, food_name: e.target.value })
                       }
                       placeholder="Dish / Drink name (e.g., Truffle Ramen)"
-                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white outline-none focus:border-[#E8D5B7]"
+                      className="themed-input w-full rounded-xl px-3 py-2 text-xs"
                     />
                     <input
                       type="text"
@@ -659,10 +665,10 @@ function Memories() {
                         setNewPhoto({ ...newPhoto, place_name: e.target.value })
                       }
                       placeholder="Restaurant / Cafe name"
-                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white outline-none focus:border-[#E8D5B7]"
+                      className="themed-input w-full rounded-xl px-3 py-2 text-xs"
                     />
                     <div>
-                      <span className="text-xs text-[#D3C9BC] block mb-1">
+                      <span className="text-xs block mb-1" style={{ color: "var(--text-muted)" }}>
                         Rating: {newPhoto.rating}/5
                       </span>
                       <div className="flex gap-1.5">
@@ -688,7 +694,7 @@ function Memories() {
                         setNewPhoto({ ...newPhoto, review: e.target.value })
                       }
                       placeholder="Review notes (e.g., Amazing broth, order again)"
-                      className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white outline-none focus:border-[#E8D5B7] resize-none"
+                      className="themed-input w-full rounded-xl px-3 py-2 text-xs resize-none"
                     />
                   </div>
                 )}
@@ -700,7 +706,7 @@ function Memories() {
                     setNewPhoto({ ...newPhoto, caption: e.target.value })
                   }
                   placeholder="Caption (optional)"
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
 
                 <button
@@ -873,11 +879,7 @@ function Memories() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 gap-3.5">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-44 rounded-3xl bg-white/[0.04] animate-pulse" />
-              ))}
-            </div>
+            <KiMiLoader label="Loading your albums..." />
           ) : filteredCollections.length === 0 ? (
             <div className="glass-card rounded-3xl p-10 text-center">
               <Images size={34} className="mx-auto text-[#D98A6C]/70 mb-2" />
@@ -1007,19 +1009,20 @@ function Memories() {
       {/* Modal: Create Collection */}
       {showCreateCollection && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-md border border-white/10 max-h-[90vh] overflow-y-auto">
+          <div className="glass-card rounded-3xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto" style={{ backgroundColor: "var(--bg-modal)" }}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-[#F5EFE6]">New Photo Album</h3>
+              <h3 className="text-lg font-bold" style={{ color: "var(--text-main)" }}>New Photo Album</h3>
               <button
                 onClick={() => setShowCreateCollection(false)}
-                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+                className="p-1.5 rounded-xl"
+                style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-muted)" }}
               >
                 <X size={20} />
               </button>
             </div>
             <form onSubmit={handleCreateCollection} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-muted)" }}>
                   Who is this album for?
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -1028,11 +1031,12 @@ function Memories() {
                       type="button"
                       key={id}
                       onClick={() => setNewCollection({ ...newCollection, owner: id })}
-                      className={`py-2 px-2 rounded-xl text-xs font-semibold border truncate ${
-                        newCollection.owner === id
-                          ? "bg-[#D98A6C]/20 border-[#D98A6C] text-white"
-                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
-                      }`}
+                      className="py-2 px-2 rounded-xl text-xs font-semibold border truncate"
+                      style={{
+                        backgroundColor: newCollection.owner === id ? "rgba(217,138,108,0.22)" : "var(--bg-input)",
+                        borderColor: newCollection.owner === id ? "#D98A6C" : "var(--border-card)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       {label}
                     </button>
@@ -1041,7 +1045,7 @@ function Memories() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Album Title
                 </label>
                 <input
@@ -1052,12 +1056,12 @@ function Memories() {
                     setNewCollection({ ...newCollection, title: e.target.value })
                   }
                   placeholder="e.g., Friday Ramen Date"
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-muted)" }}>
                   Category
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1070,11 +1074,12 @@ function Memories() {
                       onClick={() =>
                         setNewCollection({ ...newCollection, category: catItem.id })
                       }
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border text-left flex items-center gap-2 ${
-                        newCollection.category === catItem.id
-                          ? "bg-[#D98A6C]/20 border-[#D98A6C] text-white"
-                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
-                      }`}
+                      className="px-3 py-2 rounded-xl text-xs font-semibold border text-left flex items-center gap-2"
+                      style={{
+                        backgroundColor: newCollection.category === catItem.id ? "rgba(217,138,108,0.22)" : "var(--bg-input)",
+                        borderColor: newCollection.category === catItem.id ? "#D98A6C" : "var(--border-card)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       <CatIcon size={13} className="text-[#D98A6C]" />
                       {catItem.label}
@@ -1085,7 +1090,7 @@ function Memories() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Location
                 </label>
                 <div className="flex gap-2">
@@ -1096,13 +1101,14 @@ function Memories() {
                       setNewCollection({ ...newCollection, location: e.target.value })
                     }
                     placeholder="Restaurant, park, or city..."
-                    className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                    className="themed-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
                   />
                   <button
                     type="button"
                     onClick={handleDetectLocation}
                     disabled={locating}
-                    className="px-3 rounded-xl bg-white/10 hover:bg-white/15 text-[#D98A6C] text-xs font-semibold flex items-center gap-1"
+                    className="px-3 rounded-xl text-[#D98A6C] text-xs font-semibold flex items-center gap-1"
+                    style={{ backgroundColor: "var(--bg-inset)" }}
                   >
                     <MapPin size={14} />
                     {locating ? "..." : "GPS"}
@@ -1111,7 +1117,7 @@ function Memories() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Date
                 </label>
                 <input
@@ -1120,7 +1126,7 @@ function Memories() {
                   onChange={(e) =>
                     setNewCollection({ ...newCollection, event_date: e.target.value })
                   }
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
 

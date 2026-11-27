@@ -87,6 +87,14 @@ export function saveCoupleSettings(userId, settings) {
   localStorage.setItem(`${SETTINGS_KEY}_${userId || 'guest'}`, JSON.stringify(merged));
 
   if (userId) {
+    saveSharedKV(
+      'couple_dates',
+      {
+        relationshipStart: merged.relationshipStart,
+        anniversaryDate: merged.anniversaryDate,
+      },
+      userId
+    );
     safeSupabaseWrite('couple_settings', () =>
       supabase.from('couple_settings').upsert({
         user_id: userId,

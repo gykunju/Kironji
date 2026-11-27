@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
@@ -19,11 +19,13 @@ import {
   getLocalStatus,
   saveMyStatus,
   readCurrentPosition,
+  loadSharedKV,
 } from "../lib/coupleStore";
 import {
   getNotificationPermission,
   requestNotificationPermission,
   sendCoupleNotification,
+  broadcastCoupleEvent,
 } from "../lib/notifications";
 
 function Settings() {
@@ -37,10 +39,37 @@ function Settings() {
   const [savedBanner, setSavedBanner] = useState(false);
   const [locating, setLocating] = useState(false);
 
+  useEffect(() => {
+    loadSharedKV("couple_dates").then((remoteDates) => {
+      if (remoteDates?.relationshipStart || remoteDates?.anniversaryDate) {
+        setSettings((prev) => {
+          const merged = {
+            ...prev,
+            relationshipStart: remoteDates.relationshipStart || prev.relationshipStart,
+            anniversaryDate: remoteDates.anniversaryDate || prev.anniversaryDate,
+          };
+          localStorage.setItem(
+            `kironji_couple_settings_v1_${user?.id || "guest"}`,
+            JSON.stringify(merged)
+          );
+          return merged;
+        });
+      }
+    });
+  }, [user?.id]);
+
   const handleSaveCouple = (e) => {
     e.preventDefault();
     const saved = saveCoupleSettings(user?.id, settings);
     setSettings(saved);
+    broadcastCoupleEvent(
+      "couple_dates",
+      {
+        relationshipStart: saved.relationshipStart,
+        anniversaryDate: saved.anniversaryDate,
+      },
+      user?.id
+    );
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 1800);
   };

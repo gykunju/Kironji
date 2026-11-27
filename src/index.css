@@ -170,3 +170,17 @@ body {
 .safe-area-top {
   padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
 }
+
+/* Themed form inputs & buttons — always legible in Light and Dark mode */
+.themed-input {
+  background-color: var(--bg-input);
+  border: 1.5px solid var(--border-card);
+  color: var(--text-main);
+}
+.themed-input::placeholder {
+  color: var(--text-muted);
+}
+.themed-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}

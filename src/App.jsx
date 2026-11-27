@@ -5,6 +5,7 @@ import { ThemeProvider } from './contexts/ThemeContext'
 import { subscribeToCoupleRealtimeNotifications } from './lib/notifications'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navigation from './components/Navigation'
+import KiMiLoader from './components/KiMiLoader'
 import './App.css'
 
 const Home = lazy(() => import('./pages/Home'))
@@ -20,7 +21,7 @@ const SignUp = lazy(() => import('./pages/SignUp'))
 function PageFallback() {
   return (
     <div className="min-h-screen flex items-center justify-center">
-      <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-[#D98A6C] border-t-transparent" />
+      <KiMiLoader label="Loading..." />
     </div>
   )
 }

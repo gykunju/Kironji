@@ -210,8 +210,10 @@ function Games() {
           {activeGame === "wordduel" && <WordDuel />}
           {activeGame === "draw" && (
             <DrawingBattle
+              partnerName={settings.partnerName}
               isLive={isLive}
               roomCode={roomCode}
+              playerRole={playerRole}
             />
           )}
           {activeGame === "memory" && (

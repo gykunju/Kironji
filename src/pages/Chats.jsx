@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
 import { withTimeout } from "../lib/coupleStore";
+import { broadcastCoupleEvent } from "../lib/notifications";
 import { IoSend, IoChatbubbles } from "react-icons/io5";
 
 const LOCAL_CHAT_KEY = "kironji_local_chat_messages_v1";
@@ -27,6 +28,19 @@ function Chats() {
     }
     // Attempt cloud chat room sync in background with 2.5s timeout
     initializeChatRoom();
+
+    const handleLiveChat = (e) => {
+      const { type, payload } = e.detail || {};
+      if (type === "chat" && payload?.id) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]
+        );
+      } else if (type === "messages_db" && payload?.new) {
+        fetchMessageWithProfile(payload.new);
+      }
+    };
+    window.addEventListener("kimi-sync", handleLiveChat);
+    return () => window.removeEventListener("kimi-sync", handleLiveChat);
   }, [user]);
 
   useEffect(() => {
@@ -160,6 +174,7 @@ function Chats() {
     const next = [...messages, localMsg];
     setMessages(next);
     localStorage.setItem(`${LOCAL_CHAT_KEY}_${user.id}`, JSON.stringify(next));
+    broadcastCoupleEvent("chat", localMsg, user.id);
 
     if (!isLocalMode && chatRoom?.id) {
       withTimeout(
@@ -250,12 +265,14 @@ function Chats() {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Write a note..."
-            className="flex-1 bg-transparent px-3 py-2 text-sm text-[#F5EFE6] placeholder-[#84796C] outline-none"
+            className="flex-1 bg-transparent px-3 py-2 text-sm outline-none"
+            style={{ color: "var(--text-main)" }}
           />
           <button
             type="submit"
             disabled={!message.trim()}
-            className="bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] rounded-xl p-2.5 transition-colors disabled:opacity-40"
+            className="rounded-full p-2.5 transition-colors disabled:opacity-40"
+            style={{ backgroundColor: "#18181B", color: "#FFFFFF" }}
           >
             <IoSend size={17} />
           </button>

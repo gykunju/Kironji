@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import WinnerModal from "./WinnerModal";
 
 const WORD_BANK = [
   "HEART",
@@ -55,37 +56,65 @@ function WordDuel() {
   const [status, setStatus] = useState("playing"); // playing | won | lost
   const [customInput, setCustomInput] = useState("");
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [modalDismissed, setModalDismissed] = useState(false);
+  const mobileInputRef = useRef(null);
 
-  const handleKey = (key) => {
-    if (status !== "playing") return;
-    if (key === "⌫") {
-      setCurrent((c) => c.slice(0, -1));
-      return;
-    }
-    if (key === "ENTER") {
-      if (current.length !== 5) return;
-      const evalRes = evaluateGuess(current, target);
-      const nextGuesses = [...guesses, { word: current, eval: evalRes }];
-      setGuesses(nextGuesses);
-      setCurrent("");
-
-      if (current === target) {
-        setStatus("won");
-      } else if (nextGuesses.length >= 6) {
-        setStatus("lost");
+  const handleKey = useCallback(
+    (key) => {
+      if (status !== "playing") return;
+      if (key === "⌫") {
+        setCurrent((c) => c.slice(0, -1));
+        return;
       }
-      return;
-    }
-    if (/^[A-Z]$/.test(key) && current.length < 5) {
-      setCurrent((c) => c + key);
-    }
-  };
+      if (key === "ENTER") {
+        if (current.length !== 5) return;
+        const evalRes = evaluateGuess(current, target);
+        const nextGuesses = [...guesses, { word: current, eval: evalRes }];
+        setGuesses(nextGuesses);
+        setCurrent("");
+
+        if (current === target) {
+          setStatus("won");
+          setModalDismissed(false);
+        } else if (nextGuesses.length >= 6) {
+          setStatus("lost");
+          setModalDismissed(false);
+        }
+        return;
+      }
+      if (/^[A-Z]$/.test(key) && current.length < 5) {
+        setCurrent((c) => c + key);
+      }
+    },
+    [status, current, target, guesses]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (showCustomModal || status !== "playing") return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+        if (e.target !== mobileInputRef.current) return;
+      }
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        handleKey("⌫");
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        handleKey("ENTER");
+      } else if (/^[a-zA-Z]$/.test(e.key)) {
+        handleKey(e.key.toUpperCase());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleKey, showCustomModal, status]);
 
   const startRandom = () => {
     setTarget(WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)]);
     setGuesses([]);
     setCurrent("");
     setStatus("playing");
+    setModalDismissed(false);
   };
 
   const setCustomWord = (e) => {
@@ -99,6 +128,7 @@ function WordDuel() {
     setGuesses([]);
     setCurrent("");
     setStatus("playing");
+    setModalDismissed(false);
     setCustomInput("");
     setShowCustomModal(false);
   };
@@ -116,27 +146,59 @@ function WordDuel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={() => setShowCustomModal(true)}
-          className="px-3 py-1.5 rounded-xl bg-[#D98A6C]/20 border border-[#D98A6C]/30 text-[#E8D5B7] text-xs font-bold"
+          className="px-3 py-1.5 rounded-xl bg-[#D98A6C]/20 border border-[#D98A6C]/40 text-xs font-bold"
+          style={{ color: "var(--text-main)" }}
         >
-          ✍️ Set Secret Word for Partner
+          ✍️ Set Secret Word
+        </button>
+        <button
+          onClick={() => mobileInputRef.current?.focus()}
+          className="px-3 py-1.5 rounded-xl border text-xs font-bold"
+          style={{
+            backgroundColor: "var(--bg-inset)",
+            borderColor: "var(--border-card)",
+            color: "var(--text-main)",
+          }}
+        >
+          ⌨️ Pop Keyboard
         </button>
         <button
           onClick={startRandom}
-          className="px-3 py-1.5 rounded-xl bg-white/10 text-[#EDE5DA] text-xs font-bold"
+          className="px-3 py-1.5 rounded-xl border text-xs font-bold"
+          style={{
+            backgroundColor: "var(--bg-inset)",
+            borderColor: "var(--border-card)",
+            color: "var(--text-main)",
+          }}
         >
-          New Random Word
+          New Word
         </button>
       </div>
+
+      {/* Hidden input for mobile OS keyboard */}
+      <input
+        ref={mobileInputRef}
+        type="text"
+        value=""
+        onChange={(e) => {
+          const val = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+          if (val) {
+            val.split("").forEach((ch) => handleKey(ch));
+          }
+        }}
+        aria-label="Word Duel Keyboard Input"
+        className="sr-only"
+      />
 
       {status !== "playing" && (
         <div
           className={`text-center py-2.5 px-4 rounded-2xl text-sm font-bold border ${
             status === "won"
-              ? "bg-emerald-500/20 border-[#8FA88B]/30 text-[#8FA88B]"
-              : "bg-[#D98A6C]/20 border-[#D98A6C]/30 text-[#D98A6C]"
+              ? "bg-emerald-500/20 border-[#8FA88B]/40 text-emerald-600 dark:text-[#8FA88B]"
+              : "bg-[#D98A6C]/20 border-[#D98A6C]/40 text-[#D98A6C]"
           }`}
         >
           {status === "won"
@@ -146,7 +208,10 @@ function WordDuel() {
       )}
 
       {/* 6x5 Grid */}
-      <div className="flex flex-col items-center gap-1.5">
+      <div
+        onClick={() => mobileInputRef.current?.focus()}
+        className="flex flex-col items-center gap-1.5 cursor-pointer"
+      >
         {Array.from({ length: 6 }).map((_, r) => {
           const g = guesses[r];
           const isCurrent = r === guesses.length && status === "playing";
@@ -160,21 +225,24 @@ function WordDuel() {
             <div key={r} className="flex gap-1.5">
               {letters.map((ch, c) => {
                 const state = g?.eval[c];
-                const cellClass =
-                  state === "correct"
-                    ? "bg-emerald-500 border-[#8FA88B] text-white"
-                    : state === "present"
-                    ? "bg-amber-500 border-[#E8D5B7] text-slate-950"
-                    : state === "absent"
-                    ? "bg-white/10 border-white/10 text-[#A69B8D]"
-                    : ch !== " "
-                    ? "bg-white/[0.08] border-[#D98A6C]/50 text-white"
-                    : "bg-white/[0.03] border-white/10 text-white";
+                let cellStyle = {
+                  backgroundColor: ch !== " " ? "var(--bg-inset)" : "var(--bg-input)",
+                  borderColor: ch !== " " ? "#D98A6C" : "var(--border-card)",
+                  color: "var(--text-main)",
+                };
+                if (state === "correct") {
+                  cellStyle = { backgroundColor: "#22C55E", borderColor: "#16A34A", color: "#FFFFFF" };
+                } else if (state === "present") {
+                  cellStyle = { backgroundColor: "#F59E0B", borderColor: "#D97706", color: "#18181B" };
+                } else if (state === "absent") {
+                  cellStyle = { backgroundColor: "#52525B", borderColor: "#3F3F46", color: "#FAFAFA" };
+                }
 
                 return (
                   <div
                     key={c}
-                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-lg font-extrabold transition-all ${cellClass}`}
+                    style={cellStyle}
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-lg font-extrabold transition-all"
                   >
                     {ch.trim()}
                   </div>
@@ -185,27 +253,33 @@ function WordDuel() {
         })}
       </div>
 
-      {/* Keyboard */}
+      {/* On-screen Keyboard */}
       <div className="space-y-1.5 pt-1">
         {KEYBOARD_ROWS.map((row, idx) => (
           <div key={idx} className="flex justify-center gap-1">
             {row.map((k) => {
               const state = keyColors[k];
-              const bg =
-                state === "correct"
-                  ? "bg-emerald-500 text-white"
-                  : state === "present"
-                  ? "bg-amber-500 text-slate-950"
-                  : state === "absent"
-                  ? "bg-white/5 text-slate-500"
-                  : "bg-white/15 text-white hover:bg-white/25";
+              let keyStyle = {
+                backgroundColor: "var(--bg-inset)",
+                color: "var(--text-main)",
+                borderColor: "var(--border-card)",
+              };
+              if (state === "correct") {
+                keyStyle = { backgroundColor: "#22C55E", color: "#FFFFFF", borderColor: "#16A34A" };
+              } else if (state === "present") {
+                keyStyle = { backgroundColor: "#F59E0B", color: "#18181B", borderColor: "#D97706" };
+              } else if (state === "absent") {
+                keyStyle = { backgroundColor: "#52525B", color: "#D4D4D8", borderColor: "#3F3F46" };
+              }
               return (
                 <button
+                  type="button"
                   key={k}
                   onClick={() => handleKey(k)}
-                  className={`h-10 rounded-lg font-bold text-xs transition-all ${
+                  style={keyStyle}
+                  className={`h-10 rounded-lg font-bold text-xs border transition-all active:scale-95 ${
                     k === "ENTER" || k === "⌫" ? "px-2.5" : "flex-1 max-w-[34px]"
-                  } ${bg}`}
+                  }`}
                 >
                   {k}
                 </button>
@@ -219,10 +293,13 @@ function WordDuel() {
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={setCustomWord}
-            className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-sm border border-white/10 space-y-4"
+            className="glass-card rounded-3xl p-6 w-full max-w-sm space-y-4"
+            style={{ backgroundColor: "var(--bg-modal)" }}
           >
-            <h3 className="text-lg font-bold text-white">Set a 5-Letter Secret Word</h3>
-            <p className="text-xs text-[#A69B8D]">
+            <h3 className="text-lg font-bold" style={{ color: "var(--text-main)" }}>
+              Set a 5-Letter Secret Word
+            </h3>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               Type a 5-letter word, then pass the phone to your partner to guess!
             </p>
             <input
@@ -230,14 +307,15 @@ function WordDuel() {
               maxLength={5}
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value.toUpperCase())}
-              placeholder="e.g., KISSES -> KISSY"
-              className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-center text-lg font-bold tracking-widest text-white uppercase outline-none focus:border-[#D98A6C]"
+              placeholder="e.g., KISSY"
+              className="themed-input w-full rounded-xl px-4 py-3 text-center text-lg font-bold tracking-widest uppercase"
             />
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setShowCustomModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-white/10 text-[#D3C9BC] text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl text-xs font-bold"
+                style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-main)" }}
               >
                 Cancel
               </button>
@@ -251,6 +329,18 @@ function WordDuel() {
           </form>
         </div>
       )}
+
+      <WinnerModal
+        open={status !== "playing" && !modalDismissed}
+        title={status === "won" ? "Word Solved!" : "Out of Tries!"}
+        subtitle={
+          status === "won"
+            ? `You guessed "${target}" in ${guesses.length}/6 tries!`
+            : `The secret word was "${target}". Try another round!`
+        }
+        onPlayAgain={startRandom}
+        onClose={() => setModalDismissed(true)}
+      />
     </div>
   );
 }

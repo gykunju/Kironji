@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { ShieldAlert, Footprints } from "lucide-react";
 import { useGameChannel } from "../../lib/gameSync";
+import WinnerModal from "./WinnerModal";
 
 const SIZE = 7;
 
@@ -264,6 +265,9 @@ function Barricade({
     if (isLive && broadcast) sendEvent("reset");
   };
 
+  const myRole = isLive ? playerRole : 1;
+  const opponentLabel = !isLive && vsBot ? "Bot" : partnerName;
+
   const currPos = state.turn === 1 ? state.p1 : state.p2;
   const otherPos = state.turn === 1 ? state.p2 : state.p1;
   const validMoves =
@@ -273,6 +277,9 @@ function Barricade({
     !(!isLive && vsBot && state.turn === 2)
       ? getValidMoves(currPos, otherPos, state.barricades)
       : [];
+
+  const winnerTitle =
+    state.winner === myRole ? "You Reached the Goal! 🎉" : `${opponentLabel} Wins!`;
 
   return (
     <div className="space-y-4">
@@ -322,14 +329,10 @@ function Barricade({
 
         <div className="text-xs font-bold">
           {state.winner ? (
-            <span className="text-[#22A06B]">
-              {state.winner === 1
-                ? "You reached the goal!"
-                : `${vsBot ? "Bot" : partnerName} wins!`}
-            </span>
+            <span className="text-[#22A06B]">{winnerTitle}</span>
           ) : (
-            <span style={{ color: state.turn === 1 ? "#FF6B6B" : "#4D96FF" }}>
-              {state.turn === 1 ? "Your Turn" : `${vsBot ? "Bot" : partnerName}'s Turn`}
+            <span style={{ color: state.turn === myRole ? "#FF6B6B" : "#4D96FF" }}>
+              {state.turn === myRole ? "Your Turn" : `${opponentLabel}'s Turn`}
             </span>
           )}
         </div>
@@ -343,7 +346,7 @@ function Barricade({
           className="py-2 rounded-2xl text-xs font-bold border flex items-center justify-center gap-1.5"
           style={{
             backgroundColor: actionMode === "move" ? "#FFE066" : "var(--bg-inset)",
-            color: "#18181B",
+            color: actionMode === "move" ? "#18181B" : "var(--text-main)",
             borderColor: "var(--border-card)",
           }}
         >
@@ -361,7 +364,7 @@ function Barricade({
           }}
         >
           <ShieldAlert size={14} />
-          Barricade ({state.turn === 1 ? state.p1Walls : state.p2Walls} left)
+          Barricade ({(isLive ? myRole : state.turn) === 1 ? state.p1Walls : state.p2Walls} left)
         </button>
       </div>
 
@@ -379,6 +382,8 @@ function Barricade({
             const isValidMove = validMoves.some((m) => m.r === r && m.c === c);
             const isP1Goal = r === 0;
             const isP2Goal = r === SIZE - 1;
+            const isMeHere = (isP1 && myRole === 1) || (isP2 && myRole === 2);
+            const isPartnerHere = (isP1 && myRole === 2) || (isP2 && myRole === 1);
 
             return (
               <button
@@ -404,7 +409,7 @@ function Barricade({
                   color: isP1 || isP2 || isWall ? "#FFFFFF" : "var(--text-muted)",
                 }}
               >
-                {isP1 ? "YOU" : isP2 ? partnerName[0] : isWall ? "■" : ""}
+                {isMeHere ? "YOU" : isPartnerHere ? opponentLabel[0] : isWall ? "■" : ""}
               </button>
             );
           })
@@ -412,16 +417,23 @@ function Barricade({
       </div>
 
       <p className="text-[11px] text-center" style={{ color: "var(--text-muted)" }}>
-        Race to the opposite end (You → top row · {partnerName} → bottom row)
+        Race to the opposite end (You → {myRole === 1 ? "top" : "bottom"} row · {opponentLabel} → {myRole === 1 ? "bottom" : "top"} row)
       </p>
 
       <button
-        onClick={reset}
+        onClick={() => reset(true)}
         className="w-full py-2.5 rounded-full text-xs font-bold text-white tactile-btn"
         style={{ backgroundColor: "#18181B" }}
       >
         New Race
       </button>
+
+      <WinnerModal
+        open={Boolean(state.winner)}
+        title={winnerTitle}
+        subtitle={`${state.winner === myRole ? "You" : opponentLabel} crossed the finish line first!`}
+        onPlayAgain={() => reset(true)}
+      />
     </div>
   );
 }

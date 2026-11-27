@@ -1,5 +1,7 @@
 import { supabase } from './supabase';
 
+let liveChannel = null;
+
 export function getNotificationPermission() {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
@@ -14,10 +16,10 @@ export async function requestNotificationPermission() {
   const result = await Notification.requestPermission();
   if (result === 'granted') {
     await sendCoupleNotification(
-      'Kironji Notifications Enabled',
-      'You will now receive alerts for snaps, doodles, events, collections, and wishes.',
+      'KiMi Notifications Enabled',
+      'You will now receive alerts for chats, snaps, love pings, doodles, events, gallery & wishes.',
       '/',
-      'kironji-enabled'
+      'kimi-enabled'
     );
   }
   return result;
@@ -31,7 +33,7 @@ export async function sendCoupleNotification(title, body, url = '/', tag = undef
     body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: tag || `kironji-${Date.now()}`,
+    tag: tag || `kimi-${Date.now()}`,
     vibrate: [120, 60, 120],
     data: { url },
   };
@@ -64,63 +66,123 @@ export async function sendCoupleNotification(title, body, url = '/', tag = undef
   }
 }
 
+function emitLocalSync(type, payload) {
+  window.dispatchEvent(new CustomEvent('kimi-sync', { detail: { type, payload } }));
+}
+
+export function broadcastCoupleEvent(type, payload = {}, senderId = null) {
+  if (!liveChannel) return;
+  liveChannel.send({
+    type: 'broadcast',
+    event: 'couple_event',
+    payload: { type, payload, senderId, ts: Date.now() },
+  });
+}
+
 export function subscribeToCoupleRealtimeNotifications(userId) {
   if (!userId) return () => {};
 
-  const channel = supabase
-    .channel(`kironji-alerts-${userId}`)
+  const broadcastCh = supabase
+    .channel('kimi-live-events', {
+      config: { broadcast: { self: false } },
+    })
+    .on('broadcast', { event: 'couple_event' }, ({ payload: msg }) => {
+      if (!msg || msg.senderId === userId) return;
+      const { type, payload } = msg;
+      emitLocalSync(type, payload);
+
+      switch (type) {
+        case 'chat':
+          sendCoupleNotification('New Message', payload?.content || 'Sent you a message', '/chats', 'kimi-chat');
+          break;
+        case 'snap':
+          sendCoupleNotification('New Daily Snap', payload?.caption || 'Posted a new snap', '/', 'kimi-snap');
+          break;
+        case 'love':
+          sendCoupleNotification('Love Ping', payload?.message || 'Your partner is thinking of you!', '/', 'kimi-love');
+          break;
+        case 'doodle':
+          sendCoupleNotification('New Doodle', 'Your partner left a doodle on Home', '/', 'kimi-doodle');
+          break;
+        case 'event':
+          sendCoupleNotification('New Event', payload?.title || 'Added a date event', '/events', 'kimi-event');
+          break;
+        case 'collection':
+          sendCoupleNotification('New Album', payload?.title || 'Created a new gallery album', '/memories', 'kimi-collection');
+          break;
+        case 'collection_photo':
+          sendCoupleNotification('New Gallery Photo', payload?.albumTitle ? `Added to ${payload.albumTitle}` : 'Added a photo to Gallery', '/memories', 'kimi-gallery-photo');
+          break;
+        case 'wishlist':
+          sendCoupleNotification('New WishList Item', payload?.item_name || 'Added a wish', '/wishlist', 'kimi-wish');
+          break;
+        default:
+          break;
+      }
+    })
+    .subscribe();
+
+  liveChannel = broadcastCh;
+
+  // Also subscribe to Postgres changes if Realtime replication is enabled
+  const dbChannel = supabase
+    .channel(`kimi-db-alerts-${userId}`)
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'photos' },
+      { event: '*', schema: 'public', table: 'photos' },
       (payload) => {
-        if (payload.new?.user_id !== userId) {
+        emitLocalSync('photos_db', payload);
+        if (payload.eventType === 'INSERT' && payload.new?.user_id !== userId) {
           sendCoupleNotification(
-            'New Snap Posted',
-            payload.new?.caption || 'Your partner just shared a new photo.',
+            'New Photo Posted',
+            payload.new?.caption || 'Your partner shared a new photo.',
             '/',
-            'kironji-photo'
+            'kimi-photo-db'
           );
         }
       }
     )
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'memories' },
+      { event: '*', schema: 'public', table: 'memories' },
       (payload) => {
-        if (payload.new?.user_id !== userId) {
+        emitLocalSync('memories_db', payload);
+        if (payload.eventType === 'INSERT' && payload.new?.user_id !== userId) {
           sendCoupleNotification(
-            'New Gallery Collection',
+            'New Gallery Album',
             payload.new?.title || 'A new album was created.',
             '/memories',
-            'kironji-memory'
+            'kimi-memory-db'
           );
         }
       }
     )
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'events' },
+      { event: '*', schema: 'public', table: 'events' },
       (payload) => {
-        if (payload.new?.user_id !== userId) {
+        emitLocalSync('events_db', payload);
+        if (payload.eventType === 'INSERT' && payload.new?.user_id !== userId) {
           sendCoupleNotification(
-            'New Date Event Added',
-            payload.new?.title || 'A new event was added to your calendar.',
+            'New Event Added',
+            payload.new?.title || 'A new event was added.',
             '/events',
-            'kironji-event'
+            'kimi-event-db'
           );
         }
       }
     )
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'wishlist_items' },
+      { event: '*', schema: 'public', table: 'wishlist_items' },
       (payload) => {
-        if (payload.new?.user_id !== userId) {
+        emitLocalSync('wishlist_db', payload);
+        if (payload.eventType === 'INSERT' && payload.new?.user_id !== userId) {
           sendCoupleNotification(
             'New WishList Item',
-            payload.new?.item_name || 'A new item was added to the WishList.',
+            payload.new?.item_name || 'Added to WishList.',
             '/wishlist',
-            'kironji-wish'
+            'kimi-wish-db'
           );
         }
       }
@@ -129,12 +191,13 @@ export function subscribeToCoupleRealtimeNotifications(userId) {
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'messages' },
       (payload) => {
+        emitLocalSync('messages_db', payload);
         if (payload.new?.user_id !== userId) {
           sendCoupleNotification(
             'New Couple Message',
             payload.new?.content || 'You have a new message.',
             '/chats',
-            'kironji-chat'
+            'kimi-chat-db'
           );
         }
       }
@@ -142,6 +205,8 @@ export function subscribeToCoupleRealtimeNotifications(userId) {
     .subscribe();
 
   return () => {
-    supabase.removeChannel(channel);
+    supabase.removeChannel(broadcastCh);
+    supabase.removeChannel(dbChannel);
+    if (liveChannel === broadcastCh) liveChannel = null;
   };
 }

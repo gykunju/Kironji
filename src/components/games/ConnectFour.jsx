@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useGameChannel } from "../../lib/gameSync";
+import WinnerModal from "./WinnerModal";
 
 const ROWS = 6;
 const COLS = 7;
@@ -145,8 +146,21 @@ function ConnectFour({
     if (isLive && broadcast) sendEvent("reset");
   };
 
+  const myRole = isLive ? playerRole : 1;
+  const otherRole = myRole === 1 ? 2 : 1;
+  const opponentLabel = !isLive && vsBot ? "Bot" : partnerName;
+  const myScore = myRole === 1 ? scores.p1 : scores.p2;
+  const otherScore = otherRole === 1 ? scores.p1 : scores.p2;
+
   const isWinningCell = (r, c) =>
     result?.line?.some(([wr, wc]) => wr === r && wc === c);
+
+  const winnerTitle =
+    result?.winner === "draw"
+      ? "It's a Draw!"
+      : result?.winner === myRole
+      ? "You Win! 🎉"
+      : `${opponentLabel} Wins!`;
 
   return (
     <div className="space-y-4">
@@ -195,10 +209,12 @@ function ConnectFour({
         )}
 
         <div className="flex items-center gap-3 text-xs font-bold">
-          <span className="text-[#FF6B6B]">P1: {scores.p1}</span>
+          <span className={myRole === 1 ? "text-[#FF6B6B]" : "text-[#D97706]"}>
+            You: {myScore}
+          </span>
           <span style={{ color: "var(--text-muted)" }}>·</span>
-          <span className="text-[#4D96FF]">
-            {!isLive && vsBot ? "Bot" : partnerName}: {scores.p2}
+          <span className={otherRole === 1 ? "text-[#FF6B6B]" : "text-[#4D96FF]"}>
+            {opponentLabel}: {otherScore}
           </span>
         </div>
       </div>
@@ -213,25 +229,13 @@ function ConnectFour({
         }}
       >
         {result ? (
-          result.winner === "draw" ? (
-            "It's a Draw!"
-          ) : result.winner === 1 ? (
-            "Player 1 Wins!"
-          ) : (
-            `${!isLive && vsBot ? "Bot" : partnerName} Wins!`
-          )
-        ) : isLive ? (
-          turn === playerRole ? (
-            <span className="text-[#22A06B]">Your Turn (P{playerRole})</span>
-          ) : (
-            <span style={{ color: "var(--text-muted)" }}>
-              Waiting for P{turn}'s move...
-            </span>
-          )
-        ) : turn === 1 ? (
-          "Player 1's Turn"
+          winnerTitle
+        ) : turn === myRole ? (
+          <span className="text-[#22A06B]">Your Turn</span>
         ) : (
-          `${vsBot ? "Bot" : partnerName}'s Turn`
+          <span style={{ color: "var(--text-muted)" }}>
+            {isLive ? `Waiting for ${opponentLabel}'s move...` : `${opponentLabel}'s Turn`}
+          </span>
         )}
       </div>
 
@@ -263,6 +267,13 @@ function ConnectFour({
       >
         New Round
       </button>
+
+      <WinnerModal
+        open={Boolean(result)}
+        title={winnerTitle}
+        subtitle={`Score: You ${myScore} — ${opponentLabel} ${otherScore}`}
+        onPlayAgain={() => resetBoard(true)}
+      />
     </div>
   );
 }

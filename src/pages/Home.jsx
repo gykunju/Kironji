@@ -34,7 +34,6 @@ import TimeCapsules from "../components/TimeCapsules";
 import {
   getNotificationPermission,
   requestNotificationPermission,
-  sendCoupleNotification,
 } from "../lib/notifications";
 import {
   getCoupleSettings,
@@ -51,7 +50,9 @@ import {
   getCoupleXP,
   awardCoupleXP,
   saveImageToDevice,
+  loadSharedKV,
 } from "../lib/coupleStore";
+import { broadcastCoupleEvent } from "../lib/notifications";
 
 const LOCAL_PHOTOS_KEY = "kironji_local_photos_v1";
 const LOCAL_COLLECTIONS_KEY = "kironji_smart_collections_v1";
@@ -143,6 +144,46 @@ function Home() {
     fetchPartnerLiveStatus();
     syncBattery();
 
+    // Load shared relationship & anniversary dates from Supabase couple_shared
+    loadSharedKV("couple_dates").then((remoteDates) => {
+      if (remoteDates?.relationshipStart || remoteDates?.anniversaryDate) {
+        setSettings((prev) => {
+          const merged = {
+            ...prev,
+            relationshipStart: remoteDates.relationshipStart || prev.relationshipStart,
+            anniversaryDate: remoteDates.anniversaryDate || prev.anniversaryDate,
+          };
+          localStorage.setItem(
+            `kironji_couple_settings_v1_${user.id}`,
+            JSON.stringify(merged)
+          );
+          return merged;
+        });
+      }
+    });
+
+    const handleLiveSync = (e) => {
+      const { type, payload } = e.detail || {};
+      if (type === "snap" || type === "photos_db") {
+        fetchPhotos();
+      } else if (type === "couple_dates" && payload) {
+        setSettings((prev) => {
+          const merged = { ...prev, ...payload };
+          localStorage.setItem(
+            `kironji_couple_settings_v1_${user.id}`,
+            JSON.stringify(merged)
+          );
+          return merged;
+        });
+      } else if (type === "status" && payload) {
+        setStatusState((prev) => ({
+          ...prev,
+          partnerStatus: { ...prev.partnerStatus, ...payload },
+        }));
+      }
+    };
+    window.addEventListener("kimi-sync", handleLiveSync);
+
     // Realtime subscription for partner's status & shared daily snaps
     const channel = supabase
       .channel("kimi-home-sync")
@@ -188,6 +229,7 @@ function Home() {
       .subscribe();
 
     return () => {
+      window.removeEventListener("kimi-sync", handleLiveSync);
       supabase.removeChannel(channel);
     };
   }, [user]);
@@ -298,11 +340,15 @@ function Home() {
       }));
 
       const merged = [...remotePhotos];
+      // Only keep unsynced local-only snaps so uploaded snaps never duplicate
       localPhotos.forEach((lp) => {
-        if (!merged.some((rp) => rp.id === lp.id)) merged.push(lp);
+        if (lp.pendingSync && !merged.some((rp) => rp.id === lp.id)) {
+          merged.push(lp);
+        }
       });
       merged.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       setPhotos(merged);
+      localStorage.setItem(`${LOCAL_PHOTOS_KEY}_${user.id}`, JSON.stringify(merged.slice(0, 30)));
     } catch {
       // Keep instant localPhotos
     }
@@ -322,15 +368,18 @@ function Home() {
     e.target.value = "";
   };
 
-  const handlePostDailySnap = (e) => {
+  const handlePostDailySnap = async (e) => {
     e.preventDefault();
     if (!snapPreview) return;
 
+    const tempId = `snap_${Date.now()}`;
+    const captionText = snapCaption.trim() || "Daily snap";
     const newLocalPhoto = {
-      id: `snap_${Date.now()}`,
+      id: tempId,
       img: snapPreview,
-      caption: snapCaption.trim() || "Daily snap",
+      caption: captionText,
       created_at: new Date().toISOString(),
+      pendingSync: true,
     };
 
     const existing = JSON.parse(
@@ -345,18 +394,41 @@ function Home() {
     setSnapCaption("");
     setShowSnapModal(false);
     handleAwardXP(20);
-    sendCoupleNotification("Daily Snap Posted", newLocalPhoto.caption, "/", "kironji-snap");
+    broadcastCoupleEvent("snap", { caption: captionText }, user?.id);
 
     if (user?.id) {
-      safeSupabaseWrite("photos", () =>
-        supabase.from("photos").insert([
-          {
-            user_id: user.id,
-            image_url: previewCopy,
-            caption: newLocalPhoto.caption,
-          },
-        ])
-      );
+      try {
+        const { data, error } = await withTimeout(
+          supabase
+            .from("photos")
+            .insert([
+              {
+                user_id: user.id,
+                image_url: previewCopy,
+                caption: captionText,
+              },
+            ])
+            .select()
+            .single(),
+          4000
+        );
+        if (!error && data) {
+          const synced = {
+            id: data.id,
+            img: data.image_url,
+            caption: data.caption,
+            created_at: data.created_at,
+            pendingSync: false,
+          };
+          setPhotos((prev) => prev.map((p) => (p.id === tempId ? synced : p)));
+          const latestLocal = JSON.parse(
+            localStorage.getItem(`${LOCAL_PHOTOS_KEY}_${user.id}`) || "[]"
+          ).map((p) => (p.id === tempId ? synced : p));
+          localStorage.setItem(`${LOCAL_PHOTOS_KEY}_${user.id}`, JSON.stringify(latestLocal));
+        }
+      } catch {
+        // Keep pendingSync local item
+      }
     }
   };
 
@@ -423,6 +495,7 @@ function Home() {
     setStatusState(next);
     setLocationError("");
     setShowStatusModal(false);
+    broadcastCoupleEvent("status", next.myStatus, user?.id);
   };
 
   const handleSaveSettings = (e) => {
@@ -436,11 +509,10 @@ function Home() {
   const handleSendNudge = () => {
     setNudgeSent(true);
     handleAwardXP(5);
-    sendCoupleNotification(
-      `Love Sent to ${settings.partnerName}`,
-      "Thinking of you right now.",
-      "/",
-      "kironji-love"
+    broadcastCoupleEvent(
+      "love",
+      { message: `${profile?.username || "Your partner"} is thinking of you!` },
+      user?.id
     );
     setTimeout(() => setNudgeSent(false), 2200);
   };

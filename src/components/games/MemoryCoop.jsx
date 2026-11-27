@@ -10,6 +10,7 @@ import {
   Compass,
 } from "lucide-react";
 import { useGameChannel } from "../../lib/gameSync";
+import WinnerModal from "./WinnerModal";
 
 const ICON_MAP = {
   heart: Heart,
@@ -193,6 +194,13 @@ function MemoryCoop({ isLive = false, roomCode = "" }) {
       >
         Shuffle New Board
       </button>
+
+      <WinnerModal
+        open={allMatched}
+        title="Team Victory! 🎉"
+        subtitle={`You & your partner cleared all ${ICON_KEYS.length} pairs in ${moves} moves!`}
+        onPlayAgain={reset}
+      />
     </div>
   );
 }

@@ -14,7 +14,8 @@ import {
   IoPricetag,
 } from "react-icons/io5";
 import { withTimeout } from "../lib/coupleStore";
-import { sendCoupleNotification } from "../lib/notifications";
+import { broadcastCoupleEvent } from "../lib/notifications";
+import KiMiLoader from "../components/KiMiLoader";
 import { FaInstagram, FaTiktok, FaYoutube, FaPinterest } from "react-icons/fa";
 
 const LOCAL_WISHLIST_META_KEY = "kironji_wishlist_meta_v1";
@@ -116,9 +117,16 @@ function WishList() {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (user) {
-      fetchWishlistItems();
-    }
+    if (!user) return;
+    fetchWishlistItems();
+    const onSync = (e) => {
+      const t = e.detail?.type;
+      if (t === "wishlist" || t === "wishlist_db") {
+        fetchWishlistItems();
+      }
+    };
+    window.addEventListener("kimi-sync", onSync);
+    return () => window.removeEventListener("kimi-sync", onSync);
   }, [user]);
 
   useEffect(() => {
@@ -156,7 +164,9 @@ function WishList() {
     const metaMap = getLocalMeta();
     const localItems = Object.values(metaMap);
     setWishlistItems(localItems);
-    setLoading(false);
+    if (localItems.length > 0) {
+      setLoading(false);
+    }
 
     try {
       const { data, error } = await withTimeout(
@@ -179,6 +189,8 @@ function WishList() {
       setWishlistItems(merged);
     } catch {
       // Keep instant local items
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -237,12 +249,7 @@ function WishList() {
       notes: "",
     });
     setShowCreateModal(false);
-    sendCoupleNotification(
-      "New WishList Item",
-      `"${createdItem.item_name}" added for ${selectedPerson}.`,
-      "/wishlist",
-      "kironji-wishlist"
-    );
+    broadcastCoupleEvent("wishlist", { ...createdItem, person: selectedPerson }, user.id);
 
     withTimeout(
       supabase.from("wishlist_items").insert([
@@ -374,11 +381,7 @@ function WishList() {
 
       {/* Items List */}
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />
-          ))}
-        </div>
+        <KiMiLoader label="Loading wishlist..." />
       ) : filteredItems.length === 0 ? (
         <div className="glass-card rounded-3xl p-10 text-center">
           <IoLink size={36} className="mx-auto text-[#D98A6C]/70 mb-2" />
@@ -481,21 +484,22 @@ function WishList() {
       {/* Modal: Add Wishlist Item */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-md border border-white/10 max-h-[90vh] overflow-y-auto">
+          <div className="glass-card rounded-3xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto" style={{ backgroundColor: "var(--bg-modal)" }}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-white">
+              <h3 className="text-lg font-bold" style={{ color: "var(--text-main)" }}>
                 Save to {selectedPerson}'s WishList
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+                className="p-1.5 rounded-xl"
+                style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-muted)" }}
               >
                 <IoClose size={20} />
               </button>
             </div>
             <form onSubmit={handleAddItem} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   What is it?
                 </label>
                 <input
@@ -506,12 +510,12 @@ function WishList() {
                     setNewItem({ ...newItem, item_name: e.target.value })
                   }
                   placeholder="e.g., Matcha Cafe from TikTok, Jellycat Plush..."
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Attach Link (Instagram, TikTok, Store, etc.)
                 </label>
                 <div className="flex gap-2">
@@ -522,12 +526,13 @@ function WishList() {
                       setNewItem({ ...newItem, link_url: e.target.value })
                     }
                     placeholder="https://www.tiktok.com/..."
-                    className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                    className="themed-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
                   />
                   <button
                     type="button"
                     onClick={handlePasteLink}
-                    className="px-3 rounded-xl bg-white/10 hover:bg-white/15 text-[#EDE5DA] text-xs font-semibold flex items-center gap-1"
+                    className="px-3 rounded-xl text-xs font-semibold flex items-center gap-1"
+                    style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-main)" }}
                   >
                     <IoClipboardOutline size={15} />
                     Paste
@@ -541,7 +546,7 @@ function WishList() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-muted)" }}>
                   Tag what it's about
                 </label>
                 <div className="flex flex-wrap gap-1.5">
@@ -550,11 +555,12 @@ function WishList() {
                       type="button"
                       key={tag}
                       onClick={() => toggleTag(tag)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
-                        newItem.tags.includes(tag)
-                          ? "bg-[#D98A6C]/25 border-[#D98A6C] text-white"
-                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
-                      }`}
+                      className="px-3 py-1 rounded-full text-xs font-semibold border transition-all"
+                      style={{
+                        backgroundColor: newItem.tags.includes(tag) ? "rgba(217,138,108,0.22)" : "var(--bg-input)",
+                        borderColor: newItem.tags.includes(tag) ? "#D98A6C" : "var(--border-card)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       {tag}
                     </button>
@@ -563,7 +569,7 @@ function WishList() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Notes (size, color, why you want it)
                 </label>
                 <textarea
@@ -573,12 +579,12 @@ function WishList() {
                     setNewItem({ ...newItem, notes: e.target.value })
                   }
                   placeholder="Optional details..."
-                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white outline-none focus:border-[#D98A6C] resize-none"
+                  className="themed-input w-full rounded-xl px-3.5 py-2 text-xs resize-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-muted)" }}>
                   Priority
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -587,11 +593,12 @@ function WishList() {
                       type="button"
                       key={p}
                       onClick={() => setNewItem({ ...newItem, priority: p })}
-                      className={`py-2 rounded-xl text-xs font-bold uppercase border ${
-                        newItem.priority === p
-                          ? "bg-[#D98A6C]/25 border-[#D98A6C] text-white"
-                          : "bg-white/5 border-white/10 text-[#A69B8D]"
-                      }`}
+                      className="py-2 rounded-xl text-xs font-bold uppercase border"
+                      style={{
+                        backgroundColor: newItem.priority === p ? "rgba(217,138,108,0.22)" : "var(--bg-input)",
+                        borderColor: newItem.priority === p ? "#D98A6C" : "var(--border-card)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       {p}
                     </button>
@@ -613,12 +620,13 @@ function WishList() {
       {/* Modal: Add Person */}
       {showPersonModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-sm border border-white/10">
+          <div className="glass-card rounded-3xl p-6 w-full max-w-sm" style={{ backgroundColor: "var(--bg-modal)" }}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-white">Add Person</h3>
+              <h3 className="text-lg font-bold" style={{ color: "var(--text-main)" }}>Add Person</h3>
               <button
                 onClick={() => setShowPersonModal(false)}
-                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+                className="p-1.5 rounded-xl"
+                style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-muted)" }}
               >
                 <IoClose size={20} />
               </button>
@@ -630,7 +638,7 @@ function WishList() {
                 value={newPerson}
                 onChange={(e) => setNewPerson(e.target.value)}
                 placeholder="Name..."
-                className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
               />
               <button
                 type="submit"

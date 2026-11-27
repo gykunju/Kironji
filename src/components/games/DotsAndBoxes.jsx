@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useGameChannel } from "../../lib/gameSync";
+import WinnerModal from "./WinnerModal";
 
 const SIZE = 4; // 4x4 dots => 3x3 boxes
 
@@ -89,6 +90,16 @@ function DotsAndBoxes({
 
   const totalBoxes = (SIZE - 1) * (SIZE - 1);
   const finished = game.scores[1] + game.scores[2] === totalBoxes;
+  const myRole = isLive ? playerRole : 1;
+  const otherRole = myRole === 1 ? 2 : 1;
+  const myScore = game.scores[myRole];
+  const otherScore = game.scores[otherRole];
+  const winnerTitle =
+    myScore > otherScore
+      ? "You Win! 🎉"
+      : otherScore > myScore
+      ? `${partnerName} Wins!`
+      : "It's a Tie!";
 
   return (
     <div className="space-y-4">
@@ -106,18 +117,16 @@ function DotsAndBoxes({
         </div>
       )}
       <div className="flex items-center justify-between text-xs font-bold px-3.5 py-2.5 rounded-2xl border" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-card)" }}>
-        <span className="text-[#FF6B6B]">You: {game.scores[1]}</span>
+        <span className="text-[#FF6B6B]">You: {myScore}</span>
         <span style={{ color: "var(--text-main)" }}>
           {finished
-            ? game.scores[1] > game.scores[2]
-              ? "You Win!"
-              : `${partnerName} Wins!`
-            : game.turn === 1
+            ? winnerTitle
+            : game.turn === myRole
             ? "Your Turn"
             : `${partnerName}'s Turn`}
         </span>
         <span className="text-[#4D96FF]">
-          {partnerName}: {game.scores[2]}
+          {partnerName}: {otherScore}
         </span>
       </div>
 
@@ -175,15 +184,15 @@ function DotsAndBoxes({
                         className="w-14 sm:w-16 h-14 sm:h-16 mx-0.5 rounded-xl flex items-center justify-center text-xs font-extrabold"
                         style={{
                           backgroundColor:
-                            game.boxes[r][c] === 1
+                            game.boxes[r][c] === myRole
                               ? "rgba(255, 107, 107, 0.25)"
-                              : game.boxes[r][c] === 2
+                              : game.boxes[r][c] === otherRole
                               ? "rgba(77, 150, 255, 0.25)"
                               : "transparent",
                           color: "var(--text-main)",
                         }}
                       >
-                        {game.boxes[r][c] === 1 ? "YOU" : game.boxes[r][c] === 2 ? partnerName[0] : ""}
+                        {game.boxes[r][c] === myRole ? "YOU" : game.boxes[r][c] === otherRole ? partnerName[0] : ""}
                       </div>
                     )}
                   </div>
@@ -204,6 +213,16 @@ function DotsAndBoxes({
       >
         Reset Board
       </button>
+
+      <WinnerModal
+        open={finished}
+        title={winnerTitle}
+        subtitle={`Final Score: You ${myScore} — ${partnerName} ${otherScore}`}
+        onPlayAgain={() => {
+          setGame(createInitialState());
+          if (isLive) sendEvent("reset");
+        }}
+      />
     </div>
   );
 }

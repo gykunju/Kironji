@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { withTimeout, safeSupabaseWrite } from "../lib/coupleStore";
-import { sendCoupleNotification } from "../lib/notifications";
+import { broadcastCoupleEvent } from "../lib/notifications";
 import BucketListMap from "../components/BucketListMap";
 import "react-day-picker/style.css";
 
@@ -61,9 +61,16 @@ function Events() {
   });
 
   useEffect(() => {
-    if (user) {
-      fetchEvents();
-    }
+    if (!user) return;
+    fetchEvents();
+    const onSync = (e) => {
+      const t = e.detail?.type;
+      if (t === "event" || t === "events_db") {
+        fetchEvents();
+      }
+    };
+    window.addEventListener("kimi-sync", onSync);
+    return () => window.removeEventListener("kimi-sync", onSync);
   }, [user]);
 
   const fetchEvents = async () => {
@@ -134,11 +141,13 @@ function Events() {
       color: "bg-[#D98A6C]",
     });
     setShowCreateModal(false);
-    sendCoupleNotification(
-      "New Event Added",
-      `${formattedEvent.title} on ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
-      "/events",
-      "kironji-event"
+    broadcastCoupleEvent(
+      "event",
+      {
+        title: formattedEvent.title,
+        dateLabel: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      },
+      user.id
     );
 
     safeSupabaseWrite("events", () =>
@@ -402,14 +411,14 @@ function Events() {
                   type="text"
                   value={newEvent.title}
                   onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   placeholder="e.g., Sunset Picnic at Karura"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-muted)" }}>
                   Category
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -420,11 +429,12 @@ function Events() {
                       type="button"
                       key={catItem.id}
                       onClick={() => setNewEvent({ ...newEvent, category: catItem.id })}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1.5 ${
-                        newEvent.category === catItem.id
-                          ? "bg-[#D98A6C]/20 border-[#D98A6C] text-white"
-                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
-                      }`}
+                      className="py-2 px-2 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1.5"
+                      style={{
+                        backgroundColor: newEvent.category === catItem.id ? "rgba(217,138,108,0.22)" : "var(--bg-input)",
+                        borderColor: newEvent.category === catItem.id ? "#D98A6C" : "var(--border-card)",
+                        color: "var(--text-main)",
+                      }}
                     >
                       <CatIcon size={12} className="text-[#D98A6C]" />
                       {catItem.label}
@@ -436,50 +446,50 @@ function Events() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                     Date
                   </label>
                   <input
                     type="date"
                     value={date ? date.toISOString().split("T")[0] : ""}
                     onChange={(e) => e.target.value && setDate(new Date(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#D98A6C]"
+                    className="themed-input w-full rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                     Time
                   </label>
                   <input
                     type="time"
                     value={newEvent.time}
                     onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#D98A6C]"
+                    className="themed-input w-full rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Location / Venue
                 </label>
                 <input
                   type="text"
                   value={newEvent.location}
                   onChange={(e) => setNewEvent({ ...newEvent, location: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   placeholder="Restaurant, park, or address..."
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Reminder
                 </label>
                 <select
                   value={newEvent.reminder}
                   onChange={(e) => setNewEvent({ ...newEvent, reminder: e.target.value })}
-                  className="w-full bg-[#14110F] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D98A6C]"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-xs"
                 >
                   {REMINDER_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -490,7 +500,7 @@ function Events() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: "var(--text-muted)" }}>
                   Notes & Details
                 </label>
                 <textarea
@@ -498,14 +508,14 @@ function Events() {
                   onChange={(e) =>
                     setNewEvent({ ...newEvent, description: e.target.value })
                   }
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none resize-none"
+                  className="themed-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-none"
                   placeholder="Dress code, reservation info, ideas..."
                   rows="2"
                 />
               </div>
 
-              <label className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10 cursor-pointer">
-                <span className="text-xs font-semibold text-[#F5EFE6] flex items-center gap-2">
+              <label className="flex items-center justify-between p-3 rounded-xl border cursor-pointer" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-card)" }}>
+                <span className="text-xs font-semibold flex items-center gap-2" style={{ color: "var(--text-main)" }}>
                   <Pin size={14} className="text-[#D98A6C]" />
                   Pin Countdown to Home Screen
                 </span>
