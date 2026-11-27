@@ -75,7 +75,7 @@ function AppRoutes() {
         </svg>
       </div>
 
-      <div className="max-w-3xl mx-auto relative z-10">
+      <div className="max-w-3xl mx-auto relative z-10 safe-area-top">
         <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/signin" element={user ? <Navigate to="/" replace /> : <SignIn />} />

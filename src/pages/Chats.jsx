@@ -192,7 +192,7 @@ function Chats() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Header */}
-      <div className="sticky top-0 z-10 glass-card rounded-b-2xl py-4 px-5 flex items-center justify-between">
+      <div className="sticky top-0 z-10 glass-card rounded-b-2xl py-4 px-5 flex items-center justify-between" style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 16px)" }}>
         <div>
           <h1 className="text-xl font-semibold text-[#F5EFE6]">
             {chatRoom?.name || "Couple Chat"}
