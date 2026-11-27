@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { ShieldAlert, Footprints } from "lucide-react";
+import { useGameChannel } from "../../lib/gameSync";
 
 const SIZE = 7;
 
@@ -47,11 +48,50 @@ function createInitialState() {
   };
 }
 
-function Barricade({ partnerName = "Partner" }) {
+function Barricade({
+  partnerName = "Partner",
+  isLive = false,
+  roomCode = "",
+  playerRole = 1,
+}) {
   const [state, setState] = useState(createInitialState);
   const [actionMode, setActionMode] = useState("move"); // 'move' | 'wall'
   const [vsBot, setVsBot] = useState(false);
   const [hint, setHint] = useState("");
+
+  const handleRemoteEvent = useCallback((payload) => {
+    if (payload.type === "sync") {
+      const d = payload.data;
+      setState({
+        p1: d.p1,
+        p2: d.p2,
+        barricades: new Set(d.barricades),
+        p1Walls: d.p1Walls,
+        p2Walls: d.p2Walls,
+        turn: d.turn,
+        winner: d.winner,
+      });
+    } else if (payload.type === "reset") {
+      setState(createInitialState());
+      setActionMode("move");
+      setHint("");
+    }
+  }, []);
+
+  const { peerCount, sendEvent } = useGameChannel(
+    roomCode,
+    "barricade",
+    isLive,
+    handleRemoteEvent
+  );
+
+  const broadcastState = (next) => {
+    if (!isLive) return;
+    sendEvent("sync", {
+      ...next,
+      barricades: Array.from(next.barricades),
+    });
+  };
 
   const getValidMoves = (playerPos, otherPos, barricades) => {
     const dirs = [
@@ -151,7 +191,8 @@ function Barricade({ partnerName = "Partner" }) {
 
   const handleCellClick = (r, c) => {
     if (state.winner) return;
-    if (vsBot && state.turn === 2) return;
+    if (isLive && state.turn !== playerRole) return;
+    if (!isLive && vsBot && state.turn === 2) return;
     setHint("");
 
     const currPos = state.turn === 1 ? state.p1 : state.p2;
@@ -174,7 +215,8 @@ function Barricade({ partnerName = "Partner" }) {
         winner: won ? state.turn : null,
       };
       setState(nextState);
-      if (vsBot && !won && nextState.turn === 2) {
+      broadcastState(nextState);
+      if (!isLive && vsBot && !won && nextState.turn === 2) {
         runBotTurn(nextState);
       }
     } else {
@@ -208,58 +250,75 @@ function Barricade({ partnerName = "Partner" }) {
         turn: state.turn === 1 ? 2 : 1,
       };
       setState(nextState);
-      if (vsBot && nextState.turn === 2) {
+      broadcastState(nextState);
+      if (!isLive && vsBot && nextState.turn === 2) {
         runBotTurn(nextState);
       }
     }
   };
 
-  const reset = () => {
+  const reset = (broadcast = true) => {
     setState(createInitialState());
     setActionMode("move");
     setHint("");
+    if (isLive && broadcast) sendEvent("reset");
   };
 
   const currPos = state.turn === 1 ? state.p1 : state.p2;
   const otherPos = state.turn === 1 ? state.p2 : state.p1;
   const validMoves =
-    actionMode === "move" && !state.winner && !(vsBot && state.turn === 2)
+    actionMode === "move" &&
+    !state.winner &&
+    !(isLive && state.turn !== playerRole) &&
+    !(!isLive && vsBot && state.turn === 2)
       ? getValidMoves(currPos, otherPos, state.barricades)
       : [];
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex gap-2">
-          <button
-            onClick={() => {
-              setVsBot(false);
-              reset();
-            }}
-            className="px-3 py-1.5 rounded-full text-xs font-bold border"
+        {isLive ? (
+          <span
+            className="px-3 py-1 rounded-full text-xs font-bold"
             style={{
-              backgroundColor: !vsBot ? "#18181B" : "var(--bg-inset)",
-              color: !vsBot ? "#FFFFFF" : "var(--text-main)",
-              borderColor: "var(--border-card)",
+              backgroundColor: peerCount > 0 ? "#22A06B" : "#FFE066",
+              color: peerCount > 0 ? "#FFFFFF" : "#18181B",
             }}
           >
-            Pass & Play
-          </button>
-          <button
-            onClick={() => {
-              setVsBot(true);
-              reset();
-            }}
-            className="px-3 py-1.5 rounded-full text-xs font-bold border"
-            style={{
-              backgroundColor: vsBot ? "#18181B" : "var(--bg-inset)",
-              color: vsBot ? "#FFFFFF" : "var(--text-main)",
-              borderColor: "var(--border-card)",
-            }}
-          >
-            Solo vs Bot
-          </button>
-        </div>
+            {peerCount > 0 ? "Partner Connected" : "Waiting for Partner..."}
+          </span>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setVsBot(false);
+                reset(false);
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-bold border"
+              style={{
+                backgroundColor: !vsBot ? "#18181B" : "var(--bg-inset)",
+                color: !vsBot ? "#FFFFFF" : "var(--text-main)",
+                borderColor: "var(--border-card)",
+              }}
+            >
+              Pass & Play
+            </button>
+            <button
+              onClick={() => {
+                setVsBot(true);
+                reset(false);
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-bold border"
+              style={{
+                backgroundColor: vsBot ? "#18181B" : "var(--bg-inset)",
+                color: vsBot ? "#FFFFFF" : "var(--text-main)",
+                borderColor: "var(--border-card)",
+              }}
+            >
+              Solo vs Bot
+            </button>
+          </div>
+        )}
 
         <div className="text-xs font-bold">
           {state.winner ? (

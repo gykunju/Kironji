@@ -22,6 +22,7 @@ import {
   Film,
   Grid,
   ShieldAlert,
+  Wifi,
 } from "lucide-react";
 
 const GAME_CATALOG = [
@@ -114,6 +115,9 @@ function Games() {
   const settings = getCoupleSettings(user?.id);
   const [activeGame, setActiveGame] = useState(null);
   const [filter, setFilter] = useState("All");
+  const [isLive, setIsLive] = useState(false);
+  const [roomCode, setRoomCode] = useState(() => settings.partnerCode || "KRJ-LOVE");
+  const [playerRole, setPlayerRole] = useState(1);
 
   const filtered = GAME_CATALOG.filter(
     (g) => filter === "All" || g.mode === filter || g.mode === "Both"
@@ -146,22 +150,104 @@ function Games() {
           </span>
         </div>
 
+        {/* Live 2-Phone Sync Bar */}
+        <div className="glass-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setIsLive(!isLive)}
+            className="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all"
+            style={{
+              backgroundColor: isLive ? "#22A06B" : "var(--bg-inset)",
+              color: isLive ? "#FFFFFF" : "var(--text-main)",
+            }}
+          >
+            <Wifi size={13} />
+            {isLive ? "Live 2-Phone: ON" : "Play on 2 Phones"}
+          </button>
+
+          {isLive && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="text"
+                value={roomCode}
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                placeholder="ROOM"
+                className="w-24 rounded-full border px-2.5 py-1 text-xs font-mono font-bold text-center outline-none"
+                style={{
+                  backgroundColor: "var(--bg-input)",
+                  borderColor: "var(--border-card)",
+                  color: "var(--text-main)",
+                }}
+              />
+              <div className="flex rounded-full overflow-hidden border" style={{ borderColor: "var(--border-card)" }}>
+                <button
+                  type="button"
+                  onClick={() => setPlayerRole(1)}
+                  className="px-2.5 py-1 text-[11px] font-bold"
+                  style={{
+                    backgroundColor: playerRole === 1 ? "#18181B" : "var(--bg-input)",
+                    color: playerRole === 1 ? "#FFFFFF" : "var(--text-muted)",
+                  }}
+                >
+                  P1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerRole(2)}
+                  className="px-2.5 py-1 text-[11px] font-bold"
+                  style={{
+                    backgroundColor: playerRole === 2 ? "#18181B" : "var(--bg-input)",
+                    color: playerRole === 2 ? "#FFFFFF" : "var(--text-muted)",
+                  }}
+                >
+                  P2
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="glass-card rounded-[28px] p-4 sm:p-5">
           {activeGame === "connect4" && (
-            <ConnectFour partnerName={settings.partnerName} />
+            <ConnectFour
+              partnerName={settings.partnerName}
+              isLive={isLive}
+              roomCode={roomCode}
+              playerRole={playerRole}
+            />
           )}
           {activeGame === "wordduel" && <WordDuel />}
-          {activeGame === "draw" && <DrawingBattle />}
-          {activeGame === "memory" && <MemoryCoop />}
+          {activeGame === "draw" && (
+            <DrawingBattle
+              isLive={isLive}
+              roomCode={roomCode}
+            />
+          )}
+          {activeGame === "memory" && (
+            <MemoryCoop
+              isLive={isLive}
+              roomCode={roomCode}
+            />
+          )}
           {activeGame === "sync" && (
             <LoveSyncQuiz partnerName={settings.partnerName} />
           )}
           {activeGame === "charades" && <EmojiCharades />}
           {activeGame === "dots" && (
-            <DotsAndBoxes partnerName={settings.partnerName} />
+            <DotsAndBoxes
+              partnerName={settings.partnerName}
+              isLive={isLive}
+              roomCode={roomCode}
+              playerRole={playerRole}
+            />
           )}
           {activeGame === "barricade" && (
-            <Barricade partnerName={settings.partnerName} />
+            <Barricade
+              partnerName={settings.partnerName}
+              isLive={isLive}
+              roomCode={roomCode}
+              playerRole={playerRole}
+            />
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
+import { useGameChannel } from "../../lib/gameSync";
 
 const ROWS = 6;
 const COLS = 7;
@@ -36,15 +37,19 @@ function checkWinner(board) {
   return null;
 }
 
-function ConnectFour({ partnerName = "Partner" }) {
+function ConnectFour({
+  partnerName = "Partner",
+  isLive = false,
+  roomCode = "",
+  playerRole = 1,
+}) {
   const [board, setBoard] = useState(createBoard);
-  const [turn, setTurn] = useState(1); // 1 = Rose (You), 2 = Amber (Partner/Bot)
+  const [turn, setTurn] = useState(1);
   const [vsBot, setVsBot] = useState(false);
   const [scores, setScores] = useState({ p1: 0, p2: 0 });
   const [result, setResult] = useState(null);
 
-  const dropDisc = (col, currentBoard = board, currentTurn = turn) => {
-    if (result) return;
+  const applyDrop = useCallback((col, player, currentBoard) => {
     let targetRow = -1;
     for (let r = ROWS - 1; r >= 0; r--) {
       if (!currentBoard[r][col]) {
@@ -52,11 +57,53 @@ function ConnectFour({ partnerName = "Partner" }) {
         break;
       }
     }
-    if (targetRow === -1) return;
+    if (targetRow === -1) return null;
 
     const next = currentBoard.map((row) => [...row]);
-    next[targetRow][col] = currentTurn;
+    next[targetRow][col] = player;
+    return next;
+  }, []);
+
+  const handleRemoteEvent = useCallback((payload) => {
+    if (payload.type === "move") {
+      setBoard((prevBoard) => {
+        const next = applyDrop(payload.data.col, payload.data.player, prevBoard);
+        if (!next) return prevBoard;
+        const win = checkWinner(next);
+        if (win) {
+          setResult(win);
+          if (win.winner === 1) setScores((s) => ({ ...s, p1: s.p1 + 1 }));
+          if (win.winner === 2) setScores((s) => ({ ...s, p2: s.p2 + 1 }));
+        } else {
+          setTurn(payload.data.player === 1 ? 2 : 1);
+        }
+        return next;
+      });
+    } else if (payload.type === "reset") {
+      setBoard(createBoard());
+      setTurn(1);
+      setResult(null);
+    }
+  }, [applyDrop]);
+
+  const { peerCount, sendEvent } = useGameChannel(
+    roomCode,
+    "connect4",
+    isLive,
+    handleRemoteEvent
+  );
+
+  const dropDisc = (col, currentBoard = board, currentTurn = turn) => {
+    if (result) return;
+    if (isLive && currentTurn !== playerRole) return;
+
+    const next = applyDrop(col, currentTurn, currentBoard);
+    if (!next) return;
     setBoard(next);
+
+    if (isLive) {
+      sendEvent("move", { col, player: currentTurn });
+    }
 
     const win = checkWinner(next);
     if (win) {
@@ -69,7 +116,7 @@ function ConnectFour({ partnerName = "Partner" }) {
     const nextTurn = currentTurn === 1 ? 2 : 1;
     setTurn(nextTurn);
 
-    if (vsBot && nextTurn === 2) {
+    if (!isLive && vsBot && nextTurn === 2) {
       setTimeout(() => {
         const validCols = [];
         for (let c = 0; c < COLS; c++) {
@@ -77,15 +124,25 @@ function ConnectFour({ partnerName = "Partner" }) {
         }
         if (validCols.length === 0) return;
         const randomCol = validCols[Math.floor(Math.random() * validCols.length)];
-        dropDisc(randomCol, next, 2);
+        const botNext = applyDrop(randomCol, 2, next);
+        if (!botNext) return;
+        setBoard(botNext);
+        const botWin = checkWinner(botNext);
+        if (botWin) {
+          setResult(botWin);
+          if (botWin.winner === 2) setScores((s) => ({ ...s, p2: s.p2 + 1 }));
+        } else {
+          setTurn(1);
+        }
       }, 350);
     }
   };
 
-  const resetBoard = () => {
+  const resetBoard = (broadcast = true) => {
     setBoard(createBoard());
     setTurn(1);
     setResult(null);
+    if (isLive && broadcast) sendEvent("reset");
   };
 
   const isWinningCell = (r, c) =>
@@ -94,75 +151,104 @@ function ConnectFour({ partnerName = "Partner" }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex gap-2">
-          <button
-            onClick={() => {
-              setVsBot(false);
-              resetBoard();
+        {isLive ? (
+          <span
+            className="px-3 py-1 rounded-full text-xs font-bold"
+            style={{
+              backgroundColor: peerCount > 0 ? "#22A06B" : "#FFE066",
+              color: peerCount > 0 ? "#FFFFFF" : "#18181B",
             }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-              !vsBot
-                ? "bg-[#D98A6C]/20 border-[#D98A6C] text-[#E8D5B7]"
-                : "bg-white/5 border-white/10 text-[#A69B8D]"
-            }`}
           >
-            Pass & Play (2P)
-          </button>
-          <button
-            onClick={() => {
-              setVsBot(true);
-              resetBoard();
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-              vsBot
-                ? "bg-violet-500/20 border-violet-400 text-violet-200"
-                : "bg-white/5 border-white/10 text-[#A69B8D]"
-            }`}
-          >
-            Solo vs Bot
-          </button>
-        </div>
+            {peerCount > 0 ? "Partner Connected" : "Waiting for Partner..."}
+          </span>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setVsBot(false);
+                resetBoard(false);
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-bold border"
+              style={{
+                backgroundColor: !vsBot ? "#18181B" : "var(--bg-inset)",
+                color: !vsBot ? "#FFFFFF" : "var(--text-main)",
+                borderColor: "var(--border-card)",
+              }}
+            >
+              Pass & Play
+            </button>
+            <button
+              onClick={() => {
+                setVsBot(true);
+                resetBoard(false);
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-bold border"
+              style={{
+                backgroundColor: vsBot ? "#18181B" : "var(--bg-inset)",
+                color: vsBot ? "#FFFFFF" : "var(--text-main)",
+                borderColor: "var(--border-card)",
+              }}
+            >
+              Solo vs Bot
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center gap-3 text-xs font-bold">
-          <span className="text-[#D98A6C]">You: {scores.p1}</span>
-          <span className="text-slate-500">·</span>
-          <span className="text-[#E8D5B7]">
-            {vsBot ? "Bot" : partnerName}: {scores.p2}
+          <span className="text-[#FF6B6B]">P1: {scores.p1}</span>
+          <span style={{ color: "var(--text-muted)" }}>·</span>
+          <span className="text-[#4D96FF]">
+            {!isLive && vsBot ? "Bot" : partnerName}: {scores.p2}
           </span>
         </div>
       </div>
 
       {/* Turn / Winner Banner */}
-      <div className="text-center py-2 px-4 rounded-2xl bg-white/[0.04] border border-white/[0.08] text-sm font-bold">
+      <div
+        className="text-center py-2 px-4 rounded-2xl border text-sm font-bold"
+        style={{
+          backgroundColor: "var(--bg-inset)",
+          borderColor: "var(--border-card)",
+          color: "var(--text-main)",
+        }}
+      >
         {result ? (
           result.winner === "draw" ? (
-            <span className="text-[#EDE5DA]">It's a Draw! 🤝</span>
+            "It's a Draw!"
+          ) : result.winner === 1 ? (
+            "Player 1 Wins!"
           ) : (
-            <span className={result.winner === 1 ? "text-[#D98A6C]" : "text-[#E8D5B7]"}>
-              {result.winner === 1 ? "You Win! 🎉" : `${vsBot ? "Bot" : partnerName} Wins! 🏆`}
+            `${!isLive && vsBot ? "Bot" : partnerName} Wins!`
+          )
+        ) : isLive ? (
+          turn === playerRole ? (
+            <span className="text-[#22A06B]">Your Turn (P{playerRole})</span>
+          ) : (
+            <span style={{ color: "var(--text-muted)" }}>
+              Waiting for P{turn}'s move...
             </span>
           )
+        ) : turn === 1 ? (
+          "Player 1's Turn"
         ) : (
-          <span className={turn === 1 ? "text-[#D98A6C]" : "text-[#E8D5B7]"}>
-            {turn === 1 ? "Your Turn (Rose)" : `${vsBot ? "Bot" : partnerName}'s Turn (Gold)`}
-          </span>
+          `${vsBot ? "Bot" : partnerName}'s Turn`
         )}
       </div>
 
       {/* Board */}
-      <div className="bg-[#1B1613] p-3 rounded-3xl border border-white/10 shadow-2xl">
+      <div className="bg-[#18181B] p-3 rounded-3xl shadow-lg">
         <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {board.map((row, r) =>
             row.map((cell, c) => (
               <button
                 key={`${r}-${c}`}
-                onClick={() => (!vsBot || turn === 1) && dropDisc(c)}
+                onClick={() => dropDisc(c)}
                 className={`aspect-square rounded-full border transition-all duration-200 flex items-center justify-center ${
                   cell === 1
-                    ? "bg-gradient-to-br from-rose-400 to-pink-600 border-rose-300 shadow-lg shadow-black/30"
+                    ? "bg-[#FF6B6B] border-white/40"
                     : cell === 2
-                    ? "bg-gradient-to-br from-amber-300 to-amber-500 border-amber-200 shadow-lg shadow-amber-500/30"
-                    : "bg-[#14110F] border-white/10 hover:border-white/25"
+                    ? "bg-[#FFE066] border-white/40"
+                    : "bg-[#27272A] border-white/10 hover:border-white/30"
                 } ${isWinningCell(r, c) ? "ring-2 ring-white scale-105" : ""}`}
               />
             ))
@@ -171,8 +257,9 @@ function ConnectFour({ partnerName = "Partner" }) {
       </div>
 
       <button
-        onClick={resetBoard}
-        className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all"
+        onClick={() => resetBoard(true)}
+        className="w-full py-2.5 rounded-full text-white text-xs font-bold tactile-btn"
+        style={{ backgroundColor: "#18181B" }}
       >
         New Round
       </button>

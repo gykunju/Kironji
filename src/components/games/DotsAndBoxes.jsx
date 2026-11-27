@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
+import { useGameChannel } from "../../lib/gameSync";
 
 const SIZE = 4; // 4x4 dots => 3x3 boxes
 
@@ -12,8 +13,28 @@ function createInitialState() {
   };
 }
 
-function DotsAndBoxes({ partnerName = "Partner" }) {
+function DotsAndBoxes({
+  partnerName = "Partner",
+  isLive = false,
+  roomCode = "",
+  playerRole = 1,
+}) {
   const [game, setGame] = useState(createInitialState);
+
+  const handleRemoteEvent = useCallback((payload) => {
+    if (payload.type === "sync") {
+      setGame(payload.data);
+    } else if (payload.type === "reset") {
+      setGame(createInitialState());
+    }
+  }, []);
+
+  const { peerCount, sendEvent } = useGameChannel(
+    roomCode,
+    "dots",
+    isLive,
+    handleRemoteEvent
+  );
 
   const checkCompletedBoxes = (hLines, vLines, boxes, player) => {
     let gained = 0;
@@ -36,6 +57,7 @@ function DotsAndBoxes({ partnerName = "Partner" }) {
   };
 
   const clickLine = (type, r, c) => {
+    if (isLive && game.turn !== playerRole) return;
     if (type === "h" && game.hLines[r][c]) return;
     if (type === "v" && game.vLines[r][c]) return;
 
@@ -51,7 +73,7 @@ function DotsAndBoxes({ partnerName = "Partner" }) {
       game.turn
     );
 
-    setGame({
+    const nextGame = {
       hLines: nextH,
       vLines: nextV,
       boxes: nextBoxes,
@@ -60,7 +82,9 @@ function DotsAndBoxes({ partnerName = "Partner" }) {
         ...game.scores,
         [game.turn]: game.scores[game.turn] + gained,
       },
-    });
+    };
+    setGame(nextGame);
+    if (isLive) sendEvent("sync", nextGame);
   };
 
   const totalBoxes = (SIZE - 1) * (SIZE - 1);
@@ -68,6 +92,19 @@ function DotsAndBoxes({ partnerName = "Partner" }) {
 
   return (
     <div className="space-y-4">
+      {isLive && (
+        <div className="text-center">
+          <span
+            className="px-3 py-1 rounded-full text-xs font-bold inline-block"
+            style={{
+              backgroundColor: peerCount > 0 ? "#22A06B" : "#FFE066",
+              color: peerCount > 0 ? "#FFFFFF" : "#18181B",
+            }}
+          >
+            {peerCount > 0 ? "Partner Connected" : "Waiting for Partner..."}
+          </span>
+        </div>
+      )}
       <div className="flex items-center justify-between text-xs font-bold px-3.5 py-2.5 rounded-2xl border" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-card)" }}>
         <span className="text-[#FF6B6B]">You: {game.scores[1]}</span>
         <span style={{ color: "var(--text-main)" }}>
@@ -158,7 +195,10 @@ function DotsAndBoxes({ partnerName = "Partner" }) {
       </div>
 
       <button
-        onClick={() => setGame(createInitialState())}
+        onClick={() => {
+          setGame(createInitialState());
+          if (isLive) sendEvent("reset");
+        }}
         className="w-full py-2.5 rounded-full text-xs font-bold text-white tactile-btn"
         style={{ backgroundColor: "#18181B" }}
       >
