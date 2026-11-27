@@ -1,30 +1,57 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { Eraser, Check, Palette } from "lucide-react";
 import { sendCoupleNotification } from "../lib/notifications";
+import { useGameChannel } from "../lib/gameSync";
 
 const DOODLE_KEY = "kironji_shared_doodle_v1";
 const PEN_COLORS = ["#18181B", "#FF6B6B", "#22A06B", "#4D96FF", "#FFE066"];
 
-function SharedDoodlePad({ userId, onAwardXP }) {
+function SharedDoodlePad({ userId, pairedCode = "", onAwardXP }) {
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState("#18181B");
   const [savedNotice, setSavedNotice] = useState(false);
 
-  useEffect(() => {
+  const drawRemoteImage = useCallback((dataUrl) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !dataUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+    };
+    img.src = dataUrl;
+  }, []);
+
+  const handleRemoteDoodle = useCallback(
+    (payload) => {
+      if (payload.type === "doodle_save" && payload.data?.image) {
+        localStorage.setItem(`${DOODLE_KEY}_${userId || "guest"}`, payload.data.image);
+        drawRemoteImage(payload.data.image);
+        sendCoupleNotification("New Doodle from Partner", "Your partner updated the Doodle Pad.", "/", "kironji-doodle");
+      } else if (payload.type === "doodle_clear") {
+        const canvas = canvasRef.current;
+        if (canvas) {
+          canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+        }
+        localStorage.removeItem(`${DOODLE_KEY}_${userId || "guest"}`);
+      }
+    },
+    [userId, drawRemoteImage]
+  );
+
+  const { sendEvent } = useGameChannel(
+    pairedCode,
+    "doodle",
+    Boolean(pairedCode),
+    handleRemoteDoodle
+  );
+
+  useEffect(() => {
     const saved = localStorage.getItem(`${DOODLE_KEY}_${userId || "guest"}`);
-    if (saved) {
-      const img = new Image();
-      img.onload = () => {
-        const ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0);
-      };
-      img.src = saved;
-    }
-  }, [userId]);
+    if (saved) drawRemoteImage(saved);
+  }, [userId, drawRemoteImage]);
 
   const getCoords = (e) => {
     const canvas = canvasRef.current;
@@ -69,6 +96,7 @@ function SharedDoodlePad({ userId, onAwardXP }) {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     localStorage.removeItem(`${DOODLE_KEY}_${userId || "guest"}`);
+    if (pairedCode) sendEvent("doodle_clear");
   };
 
   const handleSave = () => {
@@ -76,6 +104,7 @@ function SharedDoodlePad({ userId, onAwardXP }) {
     localStorage.setItem(`${DOODLE_KEY}_${userId || "guest"}`, dataUrl);
     setSavedNotice(true);
     onAwardXP?.(15);
+    if (pairedCode) sendEvent("doodle_save", { image: dataUrl });
     sendCoupleNotification(
       "New Shared Doodle",
       "A new doodle note was left on your Home board.",

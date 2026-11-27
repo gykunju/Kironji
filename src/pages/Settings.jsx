@@ -38,9 +38,23 @@ function Settings() {
   const [savedBanner, setSavedBanner] = useState(false);
   const [locating, setLocating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [joinCodeInput, setJoinCodeInput] = useState(settings.pairedCode || "");
 
   const coupleCode =
     settings.partnerCode || `KRJ-${(user?.id || "LOVE").slice(0, 6).toUpperCase()}`;
+
+  const handleConnectPartner = (e) => {
+    e.preventDefault();
+    const clean = joinCodeInput.trim().toUpperCase();
+    const next = saveCoupleSettings(user?.id, {
+      ...settings,
+      partnerCode: coupleCode,
+      pairedCode: clean,
+    });
+    setSettings(next);
+    setSavedBanner(true);
+    setTimeout(() => setSavedBanner(false), 1800);
+  };
 
   const handleSaveCouple = (e) => {
     e.preventDefault();
@@ -181,6 +195,50 @@ function Settings() {
         </button>
       </div>
 
+      {/* Pair with Partner */}
+      <form onSubmit={handleConnectPartner} className="glass-card rounded-[24px] p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <span
+            className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <Heart size={13} className="text-[#FF6B6B]" />
+            Connect Partner
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full flex items-center gap-1"
+            style={{ backgroundColor: "#FFE66D", color: "#18181B" }}
+          >
+            <Copy size={11} />
+            {copied ? "Copied" : `My Code: ${coupleCode}`}
+          </button>
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={joinCodeInput}
+            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+            placeholder="Paste partner's code (e.g. KRJ-XXXXXX)"
+            className="flex-1 rounded-full border px-3.5 py-2 text-xs font-mono font-bold outline-none"
+            style={{
+              backgroundColor: "var(--bg-input)",
+              borderColor: "var(--border-card)",
+              color: "var(--text-main)",
+            }}
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-full text-xs font-bold text-white tactile-btn shrink-0"
+            style={{ backgroundColor: settings.pairedCode ? "#22A06B" : "#18181B" }}
+          >
+            {settings.pairedCode ? "Connected" : "Connect"}
+          </button>
+        </div>
+      </form>
+
       {/* Couple Details */}
       <form onSubmit={handleSaveCouple} className="glass-card rounded-[24px] p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -191,15 +249,6 @@ function Settings() {
             <Heart size={13} className="text-[#FF6B6B]" />
             Us
           </span>
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full flex items-center gap-1"
-            style={{ backgroundColor: "var(--bg-inset)", color: "var(--text-main)" }}
-          >
-            <Copy size={11} />
-            {copied ? "Copied" : coupleCode}
-          </button>
         </div>
 
         <input

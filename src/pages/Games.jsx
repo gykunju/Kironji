@@ -116,7 +116,9 @@ function Games() {
   const [activeGame, setActiveGame] = useState(null);
   const [filter, setFilter] = useState("All");
   const [isLive, setIsLive] = useState(false);
-  const [roomCode, setRoomCode] = useState(() => settings.partnerCode || "KRJ-LOVE");
+  const [roomCode, setRoomCode] = useState(
+    () => settings.pairedCode || settings.partnerCode || "KRJ-LOVE"
+  );
   const [playerRole, setPlayerRole] = useState(1);
 
   const filtered = GAME_CATALOG.filter(

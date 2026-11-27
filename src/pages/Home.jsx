@@ -782,7 +782,11 @@ function Home() {
       )}
 
       {/* Widget 4: Live Shared Doodle Pad */}
-      <SharedDoodlePad userId={user?.id} onAwardXP={handleAwardXP} />
+      <SharedDoodlePad
+        userId={user?.id}
+        pairedCode={settings.pairedCode || settings.partnerCode}
+        onAwardXP={handleAwardXP}
+      />
 
       {/* Widget 5: Time Capsule Letters */}
       <TimeCapsules userId={user?.id} onAwardXP={handleAwardXP} />

@@ -53,6 +53,7 @@ export const DEFAULT_COUPLE_SETTINGS = {
   relationshipStart: '2024-02-14',
   anniversaryDate: '2024-02-14',
   partnerCode: '',
+  pairedCode: '',
   widgets: {
     loveTimer: true,
     partnerPulse: true,
