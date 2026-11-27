@@ -87,49 +87,35 @@ function Chats() {
 
   const initializeChatRoom = async () => {
     try {
-      const { data: existingList, error: fetchErr } = await withTimeout(
+      // Join the single shared couple chat room
+      const { data: rooms, error: fetchErr } = await withTimeout(
         supabase
-          .from("chat_room_participants")
-          .select("room_id, chat_rooms(*)")
-          .eq("user_id", user.id)
+          .from("chat_rooms")
+          .select("*")
+          .order("created_at", { ascending: true })
           .limit(1),
         2500
       );
 
       if (fetchErr) throw fetchErr;
 
-      const existingParticipation = existingList?.[0];
-      let roomId;
-
-      if (existingParticipation && existingParticipation.chat_rooms) {
-        roomId = existingParticipation.room_id;
-        setChatRoom(existingParticipation.chat_rooms);
-        setIsLocalMode(false);
-      } else {
+      let room = rooms?.[0];
+      if (!room) {
         const { data: newRoom, error: roomError } = await withTimeout(
           supabase
             .from("chat_rooms")
-            .insert([{ name: "Couple Chat" }])
+            .insert([{ name: "KiMi Couple Chat" }])
             .select()
             .single(),
           2500
         );
-
         if (roomError) throw roomError;
-
-        const { error: participantError } = await withTimeout(
-          supabase
-            .from("chat_room_participants")
-            .insert([{ room_id: newRoom.id, user_id: user.id }]),
-          2500
-        );
-
-        if (participantError) throw participantError;
-
-        roomId = newRoom.id;
-        setChatRoom(newRoom);
-        setIsLocalMode(false);
+        room = newRoom;
       }
+
+      setChatRoom(room);
+      setIsLocalMode(false);
+      const roomId = room.id;
 
       const { data: msgData, error: msgErr } = await withTimeout(
         supabase

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MapPin, Plus, CheckCircle2, Circle, Trash2, X, Globe } from "lucide-react";
+import { loadSharedKV, saveSharedKV } from "../lib/coupleStore";
 
 const BUCKET_KEY = "kironji_bucket_list_v1";
 
@@ -20,11 +21,18 @@ function BucketListMap({ userId }) {
     } catch {
       setPins(DEFAULT_PINS);
     }
+    loadSharedKV("bucket_list").then((remote) => {
+      if (Array.isArray(remote)) {
+        setPins(remote);
+        localStorage.setItem(`${BUCKET_KEY}_${userId || "guest"}`, JSON.stringify(remote));
+      }
+    });
   }, [userId]);
 
   const savePins = (next) => {
     setPins(next);
     localStorage.setItem(`${BUCKET_KEY}_${userId || "guest"}`, JSON.stringify(next));
+    saveSharedKV("bucket_list", next, userId);
   };
 
   const handleMapClick = (e) => {

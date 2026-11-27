@@ -107,12 +107,10 @@ function Memories() {
           supabase
             .from("memories")
             .select("*")
-            .eq("user_id", user.id)
             .order("created_at", { ascending: false }),
           supabase
             .from("photos")
             .select("*")
-            .eq("user_id", user.id)
             .order("created_at", { ascending: false }),
         ]),
         2500

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Lock, Unlock, Plus, Mail, X, Trash2 } from "lucide-react";
 import { sendCoupleNotification } from "../lib/notifications";
+import { loadSharedKV, saveSharedKV } from "../lib/coupleStore";
 
 const CAPSULES_KEY = "kironji_time_capsules_v1";
 
@@ -21,11 +22,18 @@ function TimeCapsules({ userId, onAwardXP }) {
     } catch {
       setCapsules([]);
     }
+    loadSharedKV("time_capsules").then((remote) => {
+      if (Array.isArray(remote)) {
+        setCapsules(remote);
+        localStorage.setItem(`${CAPSULES_KEY}_${userId || "guest"}`, JSON.stringify(remote));
+      }
+    });
   }, [userId]);
 
   const saveCapsules = (next) => {
     setCapsules(next);
     localStorage.setItem(`${CAPSULES_KEY}_${userId || "guest"}`, JSON.stringify(next));
+    saveSharedKV("time_capsules", next, userId);
   };
 
   const handleCreate = (e) => {

@@ -409,3 +409,31 @@ export async function saveImageToDevice(imageUrl, filename = 'kironji-photo.jpg'
     a.click();
   }
 }
+
+export async function loadSharedKV(key) {
+  if (isTableMissing('couple_shared')) return null;
+  try {
+    const { data, error, status } = await withTimeout(
+      supabase.from('couple_shared').select('value').eq('key', key).single(),
+      2500
+    );
+    if (error && (error.code === 'PGRST205' || status === 404)) {
+      markTableMissing('couple_shared');
+      return null;
+    }
+    return data?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSharedKV(key, value, userId) {
+  safeSupabaseWrite('couple_shared', () =>
+    supabase.from('couple_shared').upsert({
+      key,
+      value,
+      updated_by: userId || null,
+      updated_at: new Date().toISOString(),
+    })
+  );
+}

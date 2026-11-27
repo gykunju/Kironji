@@ -313,3 +313,91 @@ CREATE POLICY "Users can view own chat participations" ON chat_room_participants
 
 CREATE POLICY "Users can join chat rooms" ON chat_room_participants
     FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+-- ============================================================
+-- KiMi 2-Account Shared Mode (You & Your Partner)
+-- Run this block in Supabase SQL Editor so both accounts share
+-- Snaps, Gallery, WishList, Events, Partner Status, & Chat.
+-- ============================================================
+
+-- Shared couple key-value store (Doodle, Time Capsules, Bucket List, Couple Settings)
+CREATE TABLE IF NOT EXISTS couple_shared (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE couple_shared ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Couple shares couple_shared" ON couple_shared;
+CREATE POLICY "Couple shares couple_shared" ON couple_shared
+    FOR ALL USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
+
+-- Allow both partners to view each other's profile & live status
+DROP POLICY IF EXISTS "Users can view their own profile" ON profiles;
+DROP POLICY IF EXISTS "Couple views all profiles" ON profiles;
+CREATE POLICY "Couple views all profiles" ON profiles
+    FOR SELECT USING (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Users manage own couple_status" ON couple_status;
+DROP POLICY IF EXISTS "Couple reads all statuses" ON couple_status;
+CREATE POLICY "Couple reads all statuses" ON couple_status
+    FOR SELECT USING (auth.role() = 'authenticated');
+CREATE POLICY "Users update own couple_status" ON couple_status
+    FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users modify own couple_status" ON couple_status
+    FOR UPDATE USING (auth.uid() = user_id);
+
+-- Shared Memories (Albums)
+DROP POLICY IF EXISTS "Users can view their own memories" ON memories;
+CREATE POLICY "Couple views all memories" ON memories
+    FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can update their own memories" ON memories;
+CREATE POLICY "Couple updates all memories" ON memories
+    FOR UPDATE USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can delete their own memories" ON memories;
+CREATE POLICY "Couple deletes all memories" ON memories
+    FOR DELETE USING (auth.role() = 'authenticated');
+
+-- Shared Photos & Snaps
+DROP POLICY IF EXISTS "Users can view their own photos" ON photos;
+CREATE POLICY "Couple views all photos" ON photos
+    FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can delete their own photos" ON photos;
+CREATE POLICY "Couple deletes all photos" ON photos
+    FOR DELETE USING (auth.role() = 'authenticated');
+
+-- Shared Events
+DROP POLICY IF EXISTS "Users can view their own events" ON events;
+CREATE POLICY "Couple views all events" ON events
+    FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can update their own events" ON events;
+CREATE POLICY "Couple updates all events" ON events
+    FOR UPDATE USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can delete their own events" ON events;
+CREATE POLICY "Couple deletes all events" ON events
+    FOR DELETE USING (auth.role() = 'authenticated');
+
+-- Shared WishList
+DROP POLICY IF EXISTS "Users can view their own wishlist items" ON wishlist_items;
+CREATE POLICY "Couple views all wishlist" ON wishlist_items
+    FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can update their own wishlist items" ON wishlist_items;
+CREATE POLICY "Couple updates all wishlist" ON wishlist_items
+    FOR UPDATE USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Users can delete their own wishlist items" ON wishlist_items;
+CREATE POLICY "Couple deletes all wishlist" ON wishlist_items
+    FOR DELETE USING (auth.role() = 'authenticated');
+
+-- Single Shared Couple Chat Room
+DROP POLICY IF EXISTS "Users can view rooms they are participants in" ON chat_rooms;
+CREATE POLICY "Couple views shared chat rooms" ON chat_rooms
+    FOR SELECT USING (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Users can view messages in their rooms" ON messages;
+CREATE POLICY "Couple views shared messages" ON messages
+    FOR SELECT USING (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Users can send messages to their rooms" ON messages;
+CREATE POLICY "Couple sends shared messages" ON messages
+    FOR INSERT WITH CHECK (auth.uid() = user_id);

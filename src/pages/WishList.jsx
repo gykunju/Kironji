@@ -163,7 +163,6 @@ function WishList() {
         supabase
           .from("wishlist_items")
           .select("*")
-          .eq("user_id", user.id)
           .order("created_at", { ascending: false }),
         2500
       );

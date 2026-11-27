@@ -140,7 +140,56 @@ function Home() {
     }
 
     fetchPhotos();
+    fetchPartnerLiveStatus();
     syncBattery();
+
+    // Realtime subscription for partner's status & shared daily snaps
+    const channel = supabase
+      .channel("kimi-home-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "couple_status" },
+        (payload) => {
+          if (payload.new && payload.new.user_id !== user.id) {
+            setStatusState((prev) => ({
+              ...prev,
+              partnerStatus: {
+                mood: payload.new.mood || "happy",
+                note: payload.new.note || "",
+                battery: payload.new.battery ?? 100,
+                charging: Boolean(payload.new.charging),
+                locationName: payload.new.location_name || "Nearby",
+                lat: payload.new.lat,
+                lng: payload.new.lng,
+                socialBattery: payload.new.social_battery ?? 80,
+                updatedAt: payload.new.updated_at || new Date().toISOString(),
+              },
+            }));
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "photos" },
+        (payload) => {
+          if (payload.new && payload.new.user_id !== user.id) {
+            const incoming = {
+              id: payload.new.id,
+              img: payload.new.image_url,
+              caption: payload.new.caption,
+              created_at: payload.new.created_at,
+            };
+            setPhotos((prev) =>
+              prev.some((p) => p.id === incoming.id) ? prev : [incoming, ...prev]
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [user]);
 
   useEffect(() => {
@@ -151,6 +200,38 @@ function Home() {
     }, 1000);
     return () => clearInterval(interval);
   }, [settings.relationshipStart, settings.anniversaryDate]);
+
+  const fetchPartnerLiveStatus = async () => {
+    try {
+      const { data } = await withTimeout(
+        supabase
+          .from("couple_status")
+          .select("*")
+          .neq("user_id", user.id)
+          .limit(1),
+        2500
+      );
+      const row = data?.[0];
+      if (row) {
+        setStatusState((prev) => ({
+          ...prev,
+          partnerStatus: {
+            mood: row.mood || "happy",
+            note: row.note || "",
+            battery: row.battery ?? 100,
+            charging: Boolean(row.charging),
+            locationName: row.location_name || "Nearby",
+            lat: row.lat,
+            lng: row.lng,
+            socialBattery: row.social_battery ?? 80,
+            updatedAt: row.updated_at || new Date().toISOString(),
+          },
+        }));
+      }
+    } catch {
+      // keep cached partner status
+    }
+  };
 
   const syncBattery = async () => {
     const bat = await readDeviceBattery();
@@ -202,9 +283,8 @@ function Home() {
         supabase
           .from("photos")
           .select("*")
-          .eq("user_id", user.id)
           .order("created_at", { ascending: false })
-          .limit(24),
+          .limit(30),
         2500
       );
 

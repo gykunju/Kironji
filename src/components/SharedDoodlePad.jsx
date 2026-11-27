@@ -2,11 +2,13 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { Eraser, Check, Palette } from "lucide-react";
 import { sendCoupleNotification } from "../lib/notifications";
 import { useGameChannel } from "../lib/gameSync";
+import { loadSharedKV, saveSharedKV } from "../lib/coupleStore";
 
 const DOODLE_KEY = "kironji_shared_doodle_v1";
 const PEN_COLORS = ["#18181B", "#FF6B6B", "#22A06B", "#4D96FF", "#FFE066"];
 
-function SharedDoodlePad({ userId, pairedCode = "", onAwardXP }) {
+function SharedDoodlePad({ userId, onAwardXP }) {
+  const pairedCode = "KIMI-COUPLE";
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState("#18181B");
@@ -51,6 +53,12 @@ function SharedDoodlePad({ userId, pairedCode = "", onAwardXP }) {
   useEffect(() => {
     const saved = localStorage.getItem(`${DOODLE_KEY}_${userId || "guest"}`);
     if (saved) drawRemoteImage(saved);
+    loadSharedKV("doodle").then((remoteImg) => {
+      if (remoteImg && typeof remoteImg === "string") {
+        localStorage.setItem(`${DOODLE_KEY}_${userId || "guest"}`, remoteImg);
+        drawRemoteImage(remoteImg);
+      }
+    });
   }, [userId, drawRemoteImage]);
 
   const getCoords = (e) => {
@@ -96,15 +104,17 @@ function SharedDoodlePad({ userId, pairedCode = "", onAwardXP }) {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     localStorage.removeItem(`${DOODLE_KEY}_${userId || "guest"}`);
-    if (pairedCode) sendEvent("doodle_clear");
+    saveSharedKV("doodle", "", userId);
+    sendEvent("doodle_clear");
   };
 
   const handleSave = () => {
     const dataUrl = canvasRef.current.toDataURL("image/png");
     localStorage.setItem(`${DOODLE_KEY}_${userId || "guest"}`, dataUrl);
+    saveSharedKV("doodle", dataUrl, userId);
     setSavedNotice(true);
     onAwardXP?.(15);
-    if (pairedCode) sendEvent("doodle_save", { image: dataUrl });
+    sendEvent("doodle_save", { image: dataUrl });
     sendCoupleNotification(
       "New Shared Doodle",
       "A new doodle note was left on your Home board.",

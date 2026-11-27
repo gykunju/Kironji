@@ -79,7 +79,6 @@ function Events() {
         supabase
           .from("events")
           .select("*")
-          .eq("user_id", user.id)
           .order("event_date", { ascending: true }),
         2500
       );

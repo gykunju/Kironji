@@ -116,9 +116,7 @@ function Games() {
   const [activeGame, setActiveGame] = useState(null);
   const [filter, setFilter] = useState("All");
   const [isLive, setIsLive] = useState(false);
-  const [roomCode, setRoomCode] = useState(
-    () => settings.pairedCode || settings.partnerCode || "KRJ-LOVE"
-  );
+  const roomCode = "KIMI-COUPLE";
   const [playerRole, setPlayerRole] = useState(1);
 
   const filtered = GAME_CATALOG.filter(
@@ -168,24 +166,15 @@ function Games() {
           </button>
 
           {isLive && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <input
-                type="text"
-                value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                placeholder="ROOM"
-                className="w-24 rounded-full border px-2.5 py-1 text-xs font-mono font-bold text-center outline-none"
-                style={{
-                  backgroundColor: "var(--bg-input)",
-                  borderColor: "var(--border-card)",
-                  color: "var(--text-main)",
-                }}
-              />
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
+                Play as:
+              </span>
               <div className="flex rounded-full overflow-hidden border" style={{ borderColor: "var(--border-card)" }}>
                 <button
                   type="button"
                   onClick={() => setPlayerRole(1)}
-                  className="px-2.5 py-1 text-[11px] font-bold"
+                  className="px-3 py-1 text-[11px] font-bold"
                   style={{
                     backgroundColor: playerRole === 1 ? "#18181B" : "var(--bg-input)",
                     color: playerRole === 1 ? "#FFFFFF" : "var(--text-muted)",
@@ -196,7 +185,7 @@ function Games() {
                 <button
                   type="button"
                   onClick={() => setPlayerRole(2)}
-                  className="px-2.5 py-1 text-[11px] font-bold"
+                  className="px-3 py-1 text-[11px] font-bold"
                   style={{
                     backgroundColor: playerRole === 2 ? "#18181B" : "var(--bg-input)",
                     color: playerRole === 2 ? "#FFFFFF" : "var(--text-muted)",
