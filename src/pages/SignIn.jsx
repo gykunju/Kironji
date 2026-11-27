@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { IoMail, IoLockClosed, IoEye, IoEyeOff } from 'react-icons/io5'
+import { IoMail, IoLockClosed, IoEye, IoEyeOff, IoHeart } from 'react-icons/io5'
 
 function SignIn() {
   const [email, setEmail] = useState('')
@@ -17,7 +17,7 @@ function SignIn() {
     setError('')
     setLoading(true)
 
-    const { data, error } = await signIn(email, password)
+    const { error } = await signIn(email, password)
 
     if (error) {
       setError(error.message)
@@ -28,32 +28,35 @@ function SignIn() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1A1625] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-mesh flex items-center justify-center p-6">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-[#C9A961] mb-2">Welcome Back</h1>
-          <p className="text-[#B8B8C8]">Sign in to continue to Kironji</p>
+          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#D98A6C] flex items-center justify-center shadow-lg shadow-black/30">
+            <IoHeart size={28} className="text-white" />
+          </div>
+          <h1 className="text-4xl font-bold text-white mb-2">Welcome Back</h1>
+          <p className="text-[#A69B8D] text-sm">Sign in to your private space on Kironji</p>
         </div>
 
-        <div className="bg-[#252235] rounded-2xl p-8 border-2 border-[#C9A961]/20 shadow-xl">
-          <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="glass-card rounded-3xl p-7">
+          <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
-              <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-xl text-sm">
+              <div className="bg-[#D98A6C]/10 border border-rose-500/40 text-[#D98A6C] px-4 py-3 rounded-xl text-sm">
                 {error}
               </div>
             )}
 
             <div>
-              <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
+              <label className="block text-[#D3C9BC] text-xs font-semibold mb-2">
                 Email
               </label>
               <div className="relative">
-                <IoMail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#B8B8C8]" size={20} />
+                <IoMail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A69B8D]" size={18} />
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl pl-10 pr-4 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:border-[#D98A6C] focus:outline-none transition-all"
                   placeholder="Enter your email"
                   required
                 />
@@ -61,25 +64,25 @@ function SignIn() {
             </div>
 
             <div>
-              <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
+              <label className="block text-[#D3C9BC] text-xs font-semibold mb-2">
                 Password
               </label>
               <div className="relative">
-                <IoLockClosed className="absolute left-3 top-1/2 -translate-y-1/2 text-[#B8B8C8]" size={20} />
+                <IoLockClosed className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A69B8D]" size={18} />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl pl-10 pr-12 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-12 py-3 text-sm text-white placeholder-slate-500 focus:border-[#D98A6C] focus:outline-none transition-all"
                   placeholder="Enter your password"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B8B8C8] hover:text-[#C9A961] transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#A69B8D] hover:text-[#D98A6C] transition-colors"
                 >
-                  {showPassword ? <IoEyeOff size={20} /> : <IoEye size={20} />}
+                  {showPassword ? <IoEyeOff size={18} /> : <IoEye size={18} />}
                 </button>
               </div>
             </div>
@@ -87,16 +90,16 @@ function SignIn() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] font-bold py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full bg-[#D98A6C] hover:bg-[#E2997D] text-white font-bold py-3 rounded-xl hover:shadow-lg hover:shadow-black/30 transition-all disabled:opacity-50"
             >
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
           <div className="mt-6 text-center">
-            <p className="text-[#B8B8C8] text-sm">
+            <p className="text-[#A69B8D] text-xs">
               Don't have an account?{' '}
-              <Link to="/signup" className="text-[#C9A961] hover:text-[#DBA39A] font-semibold transition-colors">
+              <Link to="/signup" className="text-[#D98A6C] hover:text-[#E8D5B7] font-semibold">
                 Sign Up
               </Link>
             </p>

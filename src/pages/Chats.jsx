@@ -1,42 +1,52 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
+import { withTimeout } from "../lib/coupleStore";
 import { IoSend, IoChatbubbles } from "react-icons/io5";
+
+const LOCAL_CHAT_KEY = "kironji_local_chat_messages_v1";
 
 function Chats() {
   const { user, profile } = useAuth();
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
-  const [chatRoom, setChatRoom] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [chatRoom, setChatRoom] = useState({ id: "local-couple-room", name: "Couple Chat" });
+  const [isLocalMode, setIsLocalMode] = useState(true);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    if (user) {
-      initializeChatRoom();
+    if (!user) return;
+    // Load local messages immediately (0ms)
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(`${LOCAL_CHAT_KEY}_${user.id}`) || "[]"
+      );
+      setMessages(saved);
+    } catch {
+      setMessages([]);
     }
+    // Attempt cloud chat room sync in background with 2.5s timeout
+    initializeChatRoom();
   }, [user]);
 
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   useEffect(() => {
-    if (!chatRoom) return;
+    if (!chatRoom || isLocalMode) return;
 
-    // Subscribe to new messages
     const channel = supabase
       .channel(`room:${chatRoom.id}`)
       .on(
-        'postgres_changes',
+        "postgres_changes",
         {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
           filter: `room_id=eq.${chatRoom.id}`,
         },
         (payload) => {
-          // Fetch the user profile for the new message
           fetchMessageWithProfile(payload.new);
         }
       )
@@ -45,186 +55,182 @@ function Chats() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [chatRoom]);
+  }, [chatRoom, isLocalMode]);
 
-  const fetchMessageWithProfile = async (message) => {
+  const fetchMessageWithProfile = async (msg) => {
     try {
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('username, full_name')
-        .eq('id', message.user_id)
-        .single();
+      const { data: profileData } = await withTimeout(
+        supabase
+          .from("profiles")
+          .select("username, full_name")
+          .eq("id", msg.user_id)
+          .single(),
+        2500
+      );
 
       const formattedMessage = {
-        id: message.id,
-        content: message.content,
-        created_at: message.created_at,
-        user_id: message.user_id,
-        username: profileData?.username || 'Unknown',
+        id: msg.id,
+        content: msg.content,
+        created_at: msg.created_at,
+        user_id: msg.user_id,
+        username: profileData?.username || "Partner",
       };
 
       setMessages((prev) => {
-        // Check if message already exists to prevent duplicates
-        if (prev.some(m => m.id === formattedMessage.id)) {
-          return prev;
-        }
+        if (prev.some((m) => m.id === formattedMessage.id)) return prev;
         return [...prev, formattedMessage];
       });
-    } catch (error) {
-      console.error('Error fetching message profile:', error);
+    } catch {
+      // ignore
     }
   };
 
   const initializeChatRoom = async () => {
     try {
-      setLoading(true);
+      const { data: existingList, error: fetchErr } = await withTimeout(
+        supabase
+          .from("chat_room_participants")
+          .select("room_id, chat_rooms(*)")
+          .eq("user_id", user.id)
+          .limit(1),
+        2500
+      );
 
-      // Check if user already has a chat room
-      const { data: existingParticipation } = await supabase
-        .from('chat_room_participants')
-        .select('room_id, chat_rooms(*)')
-        .eq('user_id', user.id)
-        .single();
+      if (fetchErr) throw fetchErr;
 
+      const existingParticipation = existingList?.[0];
       let roomId;
 
-      if (existingParticipation) {
+      if (existingParticipation && existingParticipation.chat_rooms) {
         roomId = existingParticipation.room_id;
         setChatRoom(existingParticipation.chat_rooms);
+        setIsLocalMode(false);
       } else {
-        // Create a new default chat room for the user
-        const { data: newRoom, error: roomError } = await supabase
-          .from('chat_rooms')
-          .insert([{ name: 'My Chat Room' }])
-          .select()
-          .single();
+        const { data: newRoom, error: roomError } = await withTimeout(
+          supabase
+            .from("chat_rooms")
+            .insert([{ name: "Couple Chat" }])
+            .select()
+            .single(),
+          2500
+        );
 
         if (roomError) throw roomError;
 
-        // Add user as participant
-        const { error: participantError } = await supabase
-          .from('chat_room_participants')
-          .insert([{ room_id: newRoom.id, user_id: user.id }]);
+        const { error: participantError } = await withTimeout(
+          supabase
+            .from("chat_room_participants")
+            .insert([{ room_id: newRoom.id, user_id: user.id }]),
+          2500
+        );
 
         if (participantError) throw participantError;
 
         roomId = newRoom.id;
         setChatRoom(newRoom);
+        setIsLocalMode(false);
       }
 
-      // Fetch existing messages
-      await fetchMessages(roomId);
-    } catch (error) {
-      console.error('Error initializing chat room:', error);
-    } finally {
-      setLoading(false);
+      const { data: msgData, error: msgErr } = await withTimeout(
+        supabase
+          .from("messages")
+          .select(`*, profiles:user_id (username, full_name)`)
+          .eq("room_id", roomId)
+          .order("created_at", { ascending: true }),
+        2500
+      );
+
+      if (!msgErr && msgData) {
+        setMessages(
+          msgData.map((msg) => ({
+            id: msg.id,
+            content: msg.content,
+            created_at: msg.created_at,
+            user_id: msg.user_id,
+            username: msg.profiles?.username || "Partner",
+          }))
+        );
+      }
+    } catch {
+      setIsLocalMode(true);
     }
-  };
-
-  const fetchMessages = async (roomId) => {
-    try {
-      const { data, error } = await supabase
-        .from('messages')
-        .select(`
-          *,
-          profiles:user_id (username, full_name)
-        `)
-        .eq('room_id', roomId)
-        .order('created_at', { ascending: true });
-
-      if (error) throw error;
-
-      const formattedMessages = data.map((msg) => ({
-        id: msg.id,
-        content: msg.content,
-        created_at: msg.created_at,
-        user_id: msg.user_id,
-        username: msg.profiles?.username || 'Unknown',
-      }));
-
-      setMessages(formattedMessages);
-    } catch (error) {
-      console.error('Error fetching messages:', error);
-    }
-  };
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!message.trim() || !chatRoom) return;
+    if (!message.trim()) return;
 
     const messageContent = message.trim();
     setMessage("");
 
-    try {
-      const { error } = await supabase
-        .from('messages')
-        .insert([
+    const localMsg = {
+      id: `msg_${Date.now()}`,
+      content: messageContent,
+      created_at: new Date().toISOString(),
+      user_id: user.id,
+      username: profile?.username || "You",
+    };
+
+    const next = [...messages, localMsg];
+    setMessages(next);
+    localStorage.setItem(`${LOCAL_CHAT_KEY}_${user.id}`, JSON.stringify(next));
+
+    if (!isLocalMode && chatRoom?.id) {
+      withTimeout(
+        supabase.from("messages").insert([
           {
             room_id: chatRoom.id,
             user_id: user.id,
             content: messageContent,
           },
-        ]);
-
-      if (error) throw error;
-    } catch (error) {
-      console.error('Error sending message:', error);
-      alert('Failed to send message. Please try again.');
-      setMessage(messageContent); // Restore message on error
+        ]),
+        3000
+      ).catch(() => {});
     }
   };
 
-  if (loading) {
-    return (
-      <div className="bg-[#1A1625] min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-[#C9A961] border-t-transparent"></div>
-          <p className="text-[#B8B8C8] mt-4">Loading chat...</p>
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Header */}
+      <div className="sticky top-0 z-10 glass-card rounded-b-2xl py-4 px-5 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-[#F5EFE6]">
+            {chatRoom?.name || "Couple Chat"}
+          </h1>
+          <p className="text-[11px] text-[#A69B8D] flex items-center gap-1.5 mt-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#8FA88B]" />
+            {isLocalMode ? "Instant Local Mode" : "Cloud Synced Room"}
+          </p>
         </div>
       </div>
-    );
-  }
 
-  return (
-    <div className="bg-[#1A1625] min-h-screen flex flex-col">
-      {/* Fixed Header */}
-      <div className="fixed top-0 left-0 w-full bg-[#1A1625] z-10 shadow py-4 px-6 border-b border-[#C9A961]/20">
-        <h1 className="text-center text-2xl font-semibold text-[#C9A961]">
-          {chatRoom?.name || 'Chats'}
-        </h1>
-      </div>
-
-      {/* Messages Container */}
-      <div className="flex-1 overflow-y-auto p-6 pt-20 pb-28 flex flex-col gap-4">
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-40 flex flex-col gap-3">
         {messages.length > 0 ? (
           messages.map((msg) => {
             const isCurrentUser = msg.user_id === user.id;
             return (
               <div
                 key={msg.id}
-                className={`flex flex-col max-w-[75%] ${
+                className={`flex flex-col max-w-[78%] ${
                   isCurrentUser ? "self-end items-end" : "self-start items-start"
                 }`}
               >
                 {!isCurrentUser && (
-                  <span className="text-xs text-[#B8B8C8] mb-1 ml-1">
+                  <span className="text-[11px] text-[#A69B8D] mb-1 ml-1">
                     {msg.username}
                   </span>
                 )}
                 <div
-                  className={`px-4 py-3 rounded-2xl shadow-md transition-all duration-300 ${
+                  className={`px-4 py-2.5 rounded-2xl ${
                     isCurrentUser
-                      ? "bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] rounded-br-none"
-                      : "bg-[#252235] text-[#F8F6F1] rounded-bl-none border border-[#C9A961]/30"
+                      ? "bg-[#D98A6C] text-[#14110F] font-medium rounded-br-sm"
+                      : "glass-card text-[#F5EFE6] rounded-bl-sm"
                   }`}
                 >
                   <p className="text-sm leading-relaxed">{msg.content}</p>
                 </div>
-                <span className="text-xs text-[#B8B8C8] mt-1 mx-1">
+                <span className="text-[10px] text-[#84796C] mt-1 mx-1">
                   {new Date(msg.created_at).toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
@@ -234,34 +240,38 @@ function Chats() {
             );
           })
         ) : (
-          <div className="flex-1 flex items-center justify-center">
+          <div className="flex-1 flex items-center justify-center py-20">
             <div className="text-center">
-              <IoChatbubbles className="mx-auto mb-4 text-[#C9A961] opacity-50" size={64} />
-              <p className="text-[#B8B8C8] mb-2">No messages yet</p>
-              <p className="text-sm text-[#B8B8C8]/70">Start a conversation!</p>
+              <IoChatbubbles className="mx-auto mb-3 text-[#D98A6C]/50" size={48} />
+              <p className="text-sm font-semibold text-[#F5EFE6]">No messages yet</p>
+              <p className="text-xs text-[#A69B8D] mt-1">
+                Leave a quiet note to start the conversation.
+              </p>
             </div>
           </div>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Message Input - Fixed at Bottom */}
-      <div className="fixed bottom-0 left-0 w-full bg-[#1A1625] border-t border-[#C9A961]/20 p-4 shadow-lg">
-        <form onSubmit={handleSendMessage} className="flex gap-3 items-center max-w-4xl mx-auto">
+      {/* Message Input */}
+      <div className="fixed bottom-20 left-3 right-3 z-40 flex justify-center pointer-events-none">
+        <form
+          onSubmit={handleSendMessage}
+          className="pointer-events-auto w-full max-w-xl flex gap-2 items-center bg-[#1D1815]/95 backdrop-blur-xl rounded-2xl p-2 border border-[#F5E8D7]/10 shadow-xl"
+        >
           <input
             type="text"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Type a message..."
-            className="flex-1 bg-[#252235] border-2 border-[#C9A961]/30 rounded-full px-5 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
-            disabled={!chatRoom}
+            placeholder="Write a note..."
+            className="flex-1 bg-transparent px-3 py-2 text-sm text-[#F5EFE6] placeholder-[#84796C] outline-none"
           />
           <button
             type="submit"
-            disabled={!message.trim() || !chatRoom}
-            className="bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] rounded-full p-3 hover:shadow-lg hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!message.trim()}
+            className="bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] rounded-xl p-2.5 transition-colors disabled:opacity-40"
           >
-            <IoSend size={24} />
+            <IoSend size={17} />
           </button>
         </form>
       </div>

@@ -12,9 +12,9 @@ createRoot(document.getElementById("root")).render(
   </StrictMode>
 );
 
-// Register service worker for PWA
+// Register service worker for PWA & OS notification bar support
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js");
+    navigator.serviceWorker.register("/service-worker.js").catch(() => {});
   });
 }

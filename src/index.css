@@ -1,41 +1,167 @@
 @import 'tailwindcss';
 
+:root,
+[data-theme="light"] {
+  --bg-page: #F7F7F4;
+  --bg-card: #FFFFFF;
+  --bg-inset: #F1F1EC;
+  --bg-pill: #FFE8E8;
+  --bg-input: #F4F4EF;
+  --bg-modal: #FFFFFF;
+  --bg-nav: rgba(255, 255, 255, 0.96);
+  --border-card: #E5E5DF;
+  --border-subtle: #ECECE6;
+  --text-main: #18181B;
+  --text-secondary: #3F3F46;
+  --text-muted: #71717A;
+  --accent: #18181B;
+  --accent-hover: #27272A;
+  --accent-fg: #FFFFFF;
+  --pop-coral: #FF6B6B;
+  --pop-butter: #FFE066;
+  --pop-mint: #74D680;
+  --pop-sky: #66B2FF;
+  --sage: #22A06B;
+  --card-shadow: 0 4px 0 0 rgba(24, 24, 27, 0.06);
+}
+
+[data-theme="dark"] {
+  --bg-page: #131316;
+  --bg-card: #1C1C21;
+  --bg-inset: #25252C;
+  --bg-pill: rgba(255, 107, 107, 0.16);
+  --bg-input: #25252C;
+  --bg-modal: #1C1C21;
+  --bg-nav: rgba(28, 28, 33, 0.96);
+  --border-card: rgba(255, 255, 255, 0.10);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --text-main: #FAFAFA;
+  --text-secondary: #D4D4D8;
+  --text-muted: #A1A1AA;
+  --accent: #FF6B6B;
+  --accent-hover: #FF8080;
+  --accent-fg: #18181B;
+  --pop-coral: #FF6B6B;
+  --pop-butter: #FFE066;
+  --pop-mint: #74D680;
+  --pop-sky: #66B2FF;
+  --sage: #74D680;
+  --card-shadow: 0 4px 0 0 rgba(0, 0, 0, 0.35);
+}
+
 * {
-  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', sans-serif;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 body {
-  background: #1A1625;
+  background: var(--bg-page);
+  color: var(--text-main);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1, h2, h3 {
-  font-family: 'Playfair Display', serif;
-  letter-spacing: -0.02em;
+.font-serif-display, h1, h2.romantic-title {
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: -0.03em;
 }
 
-/* Smooth animations */
+.bg-mesh {
+  background-color: var(--bg-page);
+}
+
+.glass-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-card);
+  box-shadow: var(--card-shadow);
+}
+
+.tactile-btn {
+  box-shadow: 0 3px 0 0 rgba(24, 24, 27, 0.15);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.tactile-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 rgba(24, 24, 27, 0.15);
+}
+
+/* Light-mode compatibility overrides for dark-first subpage text tokens */
+[data-theme="light"] .text-\[\#F5EFE6\],
+[data-theme="light"] .text-\[\#EDE5DA\] {
+  color: #18181B;
+}
+
+[data-theme="light"] .text-\[\#D3C9BC\],
+[data-theme="light"] .text-\[\#E8D5B7\] {
+  color: #3F3F46;
+}
+
+[data-theme="light"] .text-\[\#A69B8D\],
+[data-theme="light"] .text-\[\#84796C\] {
+  color: #71717A;
+}
+
+[data-theme="light"] .text-\[\#D98A6C\] {
+  color: #FF6B6B;
+}
+
+[data-theme="light"] .bg-\[\#1B1613\],
+[data-theme="light"] .bg-\[\#14110F\] {
+  background-color: #FFFFFF;
+}
+
+[data-theme="light"] .bg-white\/5,
+[data-theme="light"] .bg-white\/\[0\.03\],
+[data-theme="light"] .bg-white\/\[0\.04\],
+[data-theme="light"] .bg-white\/\[0\.05\],
+[data-theme="light"] .bg-white\/\[0\.06\],
+[data-theme="light"] .bg-white\/10 {
+  background-color: #F4F4EF;
+}
+
+[data-theme="light"] .border-white\/10,
+[data-theme="light"] .border-white\/\[0\.06\],
+[data-theme="light"] .border-white\/\[0\.07\],
+[data-theme="light"] .border-white\/\[0\.08\] {
+  border-color: #E5E5DF;
+}
+
+[data-theme="light"] .bg-\[\#D98A6C\] {
+  background-color: #18181B;
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .bg-\[\#1D1815\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: #E5E5DF;
+}
+
+[data-theme="light"] .rdp-root {
+  --rdp-accent-color: #18181B;
+  --rdp-accent-background-color: #FFE066;
+  color: #18181B;
+}
+
+[data-theme="dark"] .rdp-root {
+  --rdp-accent-color: #FF6B6B;
+  --rdp-accent-background-color: rgba(255, 107, 107, 0.2);
+  color: #FAFAFA;
+}
+
 * {
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Beautiful scrollbar for webkit browsers */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(201, 169, 97, 0.05);
-  border-radius: 10px;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #C9A961 0%, #B89851 100%);
+  background: rgba(24, 24, 27, 0.18);
   border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #D4B571 0%, #C9A961 100%);
 }

@@ -1,21 +1,72 @@
 {
-  "name": "Kironji",
+  "name": "Kironji — Us, Together",
   "short_name": "Kironji",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#22023a",
-  "theme_color": "#22023a",
-  "description": "A beautiful, app-like PWA experience for Kironji.",
+  "background_color": "#0B0914",
+  "theme_color": "#0B0914",
+  "description": "Your private couples space for live status, daily snaps, smart date & foodie galleries, games, and shared wishlists.",
   "icons": [
     {
-      "src": "/vite.svg",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "/vite.svg",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/wishlist",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Take Daily Snap",
+      "short_name": "Daily Snap",
+      "url": "/?action=snap",
+      "description": "Capture and post today's couple photo"
+    },
+    {
+      "name": "Play Games",
+      "short_name": "Games",
+      "url": "/games",
+      "description": "Play Connect 4, Word Duel, Drawing Battle & Co-op games"
+    },
+    {
+      "name": "Add to WishList",
+      "short_name": "WishList",
+      "url": "/wishlist",
+      "description": "Save a gift idea or shared TikTok/Instagram link"
+    },
+    {
+      "name": "Couple Chat",
+      "short_name": "Chats",
+      "url": "/chats",
+      "description": "Message your partner"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "Couple Pulse & Anniversary",
+      "short_name": "Kironji Pulse",
+      "description": "Live partner status, battery, and days together countdown.",
+      "tag": "kironji-pulse",
+      "ms_ac_template": "widgets/pulse-template.json",
+      "data": "widgets/pulse-data.json",
+      "type": "application/json",
+      "update": 900,
+      "multiple": false
     }
   ]
 }

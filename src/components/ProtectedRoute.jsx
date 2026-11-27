@@ -6,10 +6,10 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#1A1625] flex items-center justify-center">
+      <div className="min-h-screen bg-mesh flex items-center justify-center">
         <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-[#C9A961] border-t-transparent"></div>
-          <p className="text-[#B8B8C8] mt-4">Loading...</p>
+          <div className="inline-block animate-spin rounded-full h-10 w-10 border-2 border-[#D98A6C] border-t-transparent"></div>
+          <p className="text-[#A69B8D] mt-3 text-xs font-medium">Opening your space...</p>
         </div>
       </div>
     )

@@ -1,23 +1,119 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
-import { TbGift, TbHeart, TbSparkles, TbStar } from "react-icons/tb";
-import { IoAdd, IoTrash } from "react-icons/io5";
+import {
+  IoAdd,
+  IoTrash,
+  IoLink,
+  IoOpenOutline,
+  IoClipboardOutline,
+  IoCheckmarkCircle,
+  IoEllipseOutline,
+  IoClose,
+  IoPricetag,
+} from "react-icons/io5";
+import { withTimeout } from "../lib/coupleStore";
+import { sendCoupleNotification } from "../lib/notifications";
+import { FaInstagram, FaTiktok, FaYoutube, FaPinterest } from "react-icons/fa";
+
+const LOCAL_WISHLIST_META_KEY = "kironji_wishlist_meta_v1";
+
+const WISHLIST_TAGS = [
+  "Gift",
+  "Date Idea",
+  "Food Spot",
+  "Outfit",
+  "Travel",
+  "Home",
+  "Watch Together",
+  "Surprise",
+];
+
+function detectPlatform(url) {
+  if (!url) return null;
+  const lower = url.toLowerCase();
+  if (lower.includes("instagram.com") || lower.includes("instagr.am")) return "Instagram";
+  if (lower.includes("tiktok.com")) return "TikTok";
+  if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "YouTube";
+  if (lower.includes("pinterest.")) return "Pinterest";
+  return "Link";
+}
+
+function extractUrlFromText(text) {
+  if (!text) return "";
+  const match = text.match(/https?:\/\/[^\s]+/i);
+  return match ? match[0] : "";
+}
+
+function PlatformBadge({ platform }) {
+  if (!platform) return null;
+  const styles = {
+    Instagram: "bg-pink-500/20 text-pink-300 border-pink-400/30",
+    TikTok: "bg-cyan-500/20 text-cyan-300 border-cyan-400/30",
+    YouTube: "bg-red-500/20 text-red-300 border-red-400/30",
+    Pinterest: "bg-[#D98A6C]/20 text-[#D98A6C] border-[#D98A6C]/30",
+    Link: "bg-violet-500/20 text-violet-300 border-violet-400/30",
+  };
+  return (
+    <span
+      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+        styles[platform] || styles.Link
+      }`}
+    >
+      {platform === "Instagram" && <FaInstagram size={11} />}
+      {platform === "TikTok" && <FaTiktok size={10} />}
+      {platform === "YouTube" && <FaYoutube size={11} />}
+      {platform === "Pinterest" && <FaPinterest size={11} />}
+      {platform === "Link" && <IoLink size={11} />}
+      {platform}
+    </span>
+  );
+}
 
 function WishList() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPerson, setSelectedPerson] = useState("");
+  const [activeTagFilter, setActiveTagFilter] = useState("All");
   const [wishlistItems, setWishlistItems] = useState([]);
   const [people, setPeople] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showPersonModal, setShowPersonModal] = useState(false);
+  const [newPerson, setNewPerson] = useState("");
+
   const [newItem, setNewItem] = useState({
-    item_name: '',
-    priority: 'medium',
-    icon: 'TbGift'
+    item_name: "",
+    priority: "medium",
+    link_url: "",
+    tags: ["Gift"],
+    notes: "",
   });
-  const [newPerson, setNewPerson] = useState('');
+
+  // Handle Web Share Target (Instagram, TikTok, or browser share -> Kironji)
+  useEffect(() => {
+    const sharedUrl = searchParams.get("url");
+    const sharedText = searchParams.get("text");
+    const sharedTitle = searchParams.get("title");
+
+    if (sharedUrl || sharedText || sharedTitle) {
+      const detectedUrl = sharedUrl || extractUrlFromText(sharedText) || "";
+      const cleanTitle =
+        sharedTitle ||
+        (sharedText ? sharedText.replace(detectedUrl, "").trim() : "") ||
+        "Shared Inspiration";
+
+      setNewItem((prev) => ({
+        ...prev,
+        item_name: cleanTitle.slice(0, 80),
+        link_url: detectedUrl,
+        notes: sharedText && sharedText !== cleanTitle ? sharedText : "",
+      }));
+      setShowCreateModal(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (user) {
@@ -26,168 +122,227 @@ function WishList() {
   }, [user]);
 
   useEffect(() => {
-    // Get unique people from wishlist items
-    const uniquePeople = [...new Set(wishlistItems.map(item => item.person_name))];
-    setPeople(uniquePeople);
-
-    // Set first person as selected if not already set
-    if (!selectedPerson && uniquePeople.length > 0) {
-      setSelectedPerson(uniquePeople[0]);
+    const uniquePeople = [...new Set(wishlistItems.map((i) => i.person_name))];
+    if (uniquePeople.length === 0) {
+      const defaultName = profile?.username || "Me";
+      setPeople([defaultName, "Partner"]);
+      if (!selectedPerson) setSelectedPerson(defaultName);
+    } else {
+      setPeople(uniquePeople);
+      if (!selectedPerson || !uniquePeople.includes(selectedPerson)) {
+        setSelectedPerson(uniquePeople[0]);
+      }
     }
-  }, [wishlistItems]);
+  }, [wishlistItems, profile]);
 
-  const fetchWishlistItems = async () => {
+  const getLocalMeta = () => {
     try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('wishlist_items')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setWishlistItems(data || []);
-    } catch (error) {
-      console.error('Error fetching wishlist items:', error);
-    } finally {
-      setLoading(false);
+      return JSON.parse(
+        localStorage.getItem(`${LOCAL_WISHLIST_META_KEY}_${user?.id}`) || "{}"
+      );
+    } catch {
+      return {};
     }
   };
 
-  const handleAddItem = async (e) => {
+  const saveLocalMeta = (metaMap) => {
+    localStorage.setItem(
+      `${LOCAL_WISHLIST_META_KEY}_${user?.id}`,
+      JSON.stringify(metaMap)
+    );
+  };
+
+  const fetchWishlistItems = async () => {
+    const metaMap = getLocalMeta();
+    const localItems = Object.values(metaMap);
+    setWishlistItems(localItems);
+    setLoading(false);
+
+    try {
+      const { data, error } = await withTimeout(
+        supabase
+          .from("wishlist_items")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false }),
+        2500
+      );
+
+      if (error || !data) return;
+
+      const merged = data.map((item) => ({
+        ...item,
+        ...(metaMap[item.id] || {}),
+      }));
+      localItems.forEach((li) => {
+        if (!merged.some((m) => m.id === li.id)) merged.push(li);
+      });
+      setWishlistItems(merged);
+    } catch {
+      // Keep instant local items
+    }
+  };
+
+  const handlePasteLink = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const url = extractUrlFromText(text) || text.trim();
+      setNewItem((prev) => ({ ...prev, link_url: url }));
+    } catch {
+      alert("Clipboard access was blocked. Please paste the link manually.");
+    }
+  };
+
+  const toggleTag = (tag) => {
+    setNewItem((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(tag)
+        ? prev.tags.filter((t) => t !== tag)
+        : [...prev.tags, tag],
+    }));
+  };
+
+  const handleAddItem = (e) => {
     e.preventDefault();
     if (!newItem.item_name.trim() || !selectedPerson) return;
 
-    try {
-      const { data, error } = await supabase
-        .from('wishlist_items')
-        .insert([
-          {
-            user_id: user.id,
-            person_name: selectedPerson,
-            item_name: newItem.item_name,
-            priority: newItem.priority,
-            icon: newItem.icon,
-            completed: false,
-          }
-        ])
-        .select()
-        .single();
+    const platform = detectPlatform(newItem.link_url);
+    const meta = {
+      link_url: newItem.link_url.trim(),
+      source_platform: platform,
+      tags: newItem.tags.length > 0 ? newItem.tags : ["Gift"],
+      notes: newItem.notes.trim(),
+    };
 
-      if (error) throw error;
+    const createdItem = {
+      id: `wish_${Date.now()}`,
+      person_name: selectedPerson,
+      item_name: newItem.item_name.trim(),
+      priority: newItem.priority,
+      completed: false,
+      created_at: new Date().toISOString(),
+      ...meta,
+      localOnly: true,
+    };
 
-      setWishlistItems([data, ...wishlistItems]);
-      setNewItem({ item_name: '', priority: 'medium', icon: 'TbGift' });
-      setShowCreateModal(false);
-    } catch (error) {
-      console.error('Error adding wishlist item:', error);
-      alert('Failed to add item. Please try again.');
-    }
-  };
+    const metaMap = getLocalMeta();
+    metaMap[createdItem.id] = createdItem;
+    saveLocalMeta(metaMap);
 
-  const handleAddPerson = async (e) => {
-    e.preventDefault();
-    if (!newPerson.trim()) return;
+    setWishlistItems([createdItem, ...wishlistItems]);
+    setNewItem({
+      item_name: "",
+      priority: "medium",
+      link_url: "",
+      tags: ["Gift"],
+      notes: "",
+    });
+    setShowCreateModal(false);
+    sendCoupleNotification(
+      "New WishList Item",
+      `"${createdItem.item_name}" added for ${selectedPerson}.`,
+      "/wishlist",
+      "kironji-wishlist"
+    );
 
-    setSelectedPerson(newPerson);
-    setNewPerson('');
-    setShowPersonModal(false);
+    withTimeout(
+      supabase.from("wishlist_items").insert([
+        {
+          user_id: user.id,
+          person_name: selectedPerson,
+          item_name: createdItem.item_name,
+          priority: createdItem.priority,
+          icon: "TbGift",
+          completed: false,
+        },
+      ]),
+      3000
+    ).catch(() => {});
   };
 
   const handleToggleComplete = async (itemId, currentStatus) => {
     try {
-      const { error } = await supabase
-        .from('wishlist_items')
+      await supabase
+        .from("wishlist_items")
         .update({ completed: !currentStatus })
-        .eq('id', itemId);
-
-      if (error) throw error;
-
-      setWishlistItems(wishlistItems.map(item =>
-        item.id === itemId ? { ...item, completed: !currentStatus } : item
-      ));
-    } catch (error) {
-      console.error('Error updating item:', error);
-      alert('Failed to update item. Please try again.');
+        .eq("id", itemId);
+    } catch {
+      // ignore
     }
+
+    setWishlistItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId ? { ...item, completed: !currentStatus } : item
+      )
+    );
   };
 
   const handleDeleteItem = async (itemId) => {
-    if (!confirm('Are you sure you want to delete this item?')) return;
-
+    if (!confirm("Remove this item from the wishlist?")) return;
     try {
-      const { error } = await supabase
-        .from('wishlist_items')
-        .delete()
-        .eq('id', itemId);
-
-      if (error) throw error;
-
-      setWishlistItems(wishlistItems.filter(item => item.id !== itemId));
-    } catch (error) {
-      console.error('Error deleting item:', error);
-      alert('Failed to delete item. Please try again.');
+      await supabase.from("wishlist_items").delete().eq("id", itemId);
+    } catch {
+      // ignore
     }
+    const metaMap = getLocalMeta();
+    delete metaMap[itemId];
+    saveLocalMeta(metaMap);
+    setWishlistItems((prev) => prev.filter((item) => item.id !== itemId));
   };
 
-  const currentWishList = wishlistItems.filter(item => item.person_name === selectedPerson);
-
-  const priorityStyles = {
-    high: {
-      border: "border-[#C9A961]",
-      badge: "bg-[#C9A961] text-[#1A1625]"
-    },
-    medium: {
-      border: "border-[#DBA39A]",
-      badge: "bg-[#DBA39A] text-[#1A1625]"
-    },
-    low: {
-      border: "border-[#9BA3D4]",
-      badge: "bg-[#9BA3D4] text-[#1A1625]"
-    },
+  const handleAddPerson = (e) => {
+    e.preventDefault();
+    if (!newPerson.trim()) return;
+    if (!people.includes(newPerson.trim())) {
+      setPeople([...people, newPerson.trim()]);
+    }
+    setSelectedPerson(newPerson.trim());
+    setNewPerson("");
+    setShowPersonModal(false);
   };
 
-  const iconComponents = {
-    TbGift,
-    TbHeart,
-    TbSparkles,
-    TbStar,
-  };
-
-  const iconOptions = [
-    { name: 'Gift', value: 'TbGift' },
-    { name: 'Heart', value: 'TbHeart' },
-    { name: 'Sparkles', value: 'TbSparkles' },
-    { name: 'Star', value: 'TbStar' },
-  ];
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#1A1625] flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-[#C9A961] border-t-transparent"></div>
-          <p className="text-[#B8B8C8] mt-4">Loading wishlist...</p>
-        </div>
-      </div>
+  const filteredItems = wishlistItems
+    .filter((i) => i.person_name === selectedPerson)
+    .filter(
+      (i) =>
+        activeTagFilter === "All" ||
+        (i.tags || []).includes(activeTagFilter)
     );
-  }
+
+  const priorityColors = {
+    high: "bg-[#D98A6C]/20 text-[#D98A6C] border-[#D98A6C]/30",
+    medium: "bg-amber-500/20 text-[#E8D5B7] border-[#E8D5B7]/30",
+    low: "bg-sky-500/20 text-sky-300 border-sky-400/30",
+  };
 
   return (
-    <div className="min-h-screen bg-[#1A1625] p-6 pb-24 flex flex-col gap-5">
-      <h1 className="text-3xl font-semibold text-[#C9A961] text-center">
-        WishList
-      </h1>
+    <div className="min-h-screen flex flex-col px-5 pt-7 pb-32 gap-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Shared WishList</h1>
+          <p className="text-xs text-[#A69B8D]">
+            Save gift ideas, TikToks & Instagram finds with tags
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="px-4 py-2.5 rounded-2xl bg-[#D98A6C] hover:bg-[#E2997D] text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-black/30"
+        >
+          <IoAdd size={18} />
+          Add Wish
+        </button>
+      </div>
 
-      {/* Person Selector */}
-      <div className="flex gap-3 justify-center flex-wrap">
+      {/* Person Switcher */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {people.map((person) => (
           <button
             key={person}
             onClick={() => setSelectedPerson(person)}
-            className={`px-6 py-3 rounded-xl font-bold transition-all duration-300 ${
+            className={`shrink-0 px-4 py-2 rounded-2xl text-xs font-bold transition-all border ${
               selectedPerson === person
-                ? "bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] shadow-lg scale-105"
-                : "bg-[#252235] text-[#C9A961] border-2 border-[#C9A961]/30 hover:border-[#C9A961]"
+                ? "bg-[#D98A6C] hover:bg-[#E2997D] text-white border-transparent shadow"
+                : "glass-card text-[#D3C9BC] hover:text-white"
             }`}
           >
             {person}
@@ -195,247 +350,295 @@ function WishList() {
         ))}
         <button
           onClick={() => setShowPersonModal(true)}
-          className="px-6 py-3 rounded-xl font-bold transition-all duration-300 bg-[#252235] text-[#C9A961] border-2 border-[#C9A961]/30 hover:border-[#C9A961] flex items-center gap-2"
+          className="shrink-0 px-3 py-2 rounded-2xl border border-dashed border-white/20 text-xs font-semibold text-[#A69B8D] hover:text-white"
         >
-          <IoAdd size={20} />
-          Add Person
+          + Person
         </button>
       </div>
 
-      {/* Add Wish Button */}
-      {selectedPerson && (
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="rounded-xl px-6 py-3 text-md font-bold text-[#1A1625] bg-gradient-to-r from-[#DBA39A] to-[#C9A961] hover:shadow-lg hover:scale-105 transition-all duration-300 border-2 border-[#DBA39A]/30 flex items-center justify-center gap-2"
-        >
-          <TbGift size={24} />
-          Add New Wish
-        </button>
-      )}
+      {/* Tag Filters */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {["All", ...WISHLIST_TAGS].map((tag) => (
+          <button
+            key={tag}
+            onClick={() => setActiveTagFilter(tag)}
+            className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+              activeTagFilter === tag
+                ? "bg-[#E8D5B7]/20 border-[#E8D5B7]/40 text-[#E8D5B7]"
+                : "bg-white/[0.03] border-white/[0.07] text-[#A69B8D] hover:text-white"
+            }`}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
 
-      {/* Wish List Items */}
-      {selectedPerson ? (
-        <div className="flex flex-col gap-4">
-          {currentWishList.length > 0 ? (
-            currentWishList.map((wish) => {
-              const Icon = iconComponents[wish.icon] || TbGift;
-              const styles = priorityStyles[wish.priority];
-              return (
-                <div
-                  key={wish.id}
-                  className={`bg-[#252235] rounded-xl p-5 border-2 ${styles.border} shadow-lg transition-all duration-300 hover:shadow-xl hover:scale-[1.02] ${
-                    wish.completed ? "opacity-50" : ""
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4 flex-1">
-                      <div className={`p-2 rounded-lg ${styles.badge}`}>
-                        <Icon size={24} />
-                      </div>
-                      <div className="flex-1">
-                        <h3
-                          className={`text-[#F8F6F1] text-lg font-medium ${
-                            wish.completed ? "line-through" : ""
-                          }`}
-                        >
-                          {wish.item_name}
-                        </h3>
-                        <span className={`text-xs ${styles.badge} px-2 py-1 rounded-full capitalize font-medium mt-1 inline-block`}>
-                          {wish.priority} priority
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={wish.completed}
-                        onChange={() => handleToggleComplete(wish.id, wish.completed)}
-                        className="w-5 h-5 rounded accent-[#C9A961] cursor-pointer"
-                      />
-                      <button
-                        onClick={() => handleDeleteItem(wish.id)}
-                        className="text-red-400 hover:text-red-300 transition-colors p-2"
-                      >
-                        <IoTrash size={20} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="text-center py-16 bg-[#252235] rounded-xl border-2 border-dashed border-[#C9A961]/20">
-              <TbGift size={48} className="mx-auto mb-3 text-[#C9A961] opacity-40" />
-              <p className="text-[#B8B8C8] mb-2">No wishes yet for {selectedPerson}</p>
-              <p className="text-sm text-[#B8B8C8]/70">Add your first wish using the button above</p>
-            </div>
-          )}
+      {/* Items List */}
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />
+          ))}
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="glass-card rounded-3xl p-10 text-center">
+          <IoLink size={36} className="mx-auto text-[#D98A6C]/70 mb-2" />
+          <p className="text-sm font-semibold text-white">Nothing saved here yet</p>
+          <p className="text-xs text-[#A69B8D] mt-1 mb-4">
+            Paste a link from Instagram, TikTok, or any store — or share directly to
+            Kironji from your phone's Share menu!
+          </p>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-5 py-2.5 rounded-xl bg-[#D98A6C] hover:bg-[#E2997D] text-white text-xs font-bold"
+          >
+            Add First Wish
+          </button>
         </div>
       ) : (
-        <div className="text-center py-16 bg-[#252235] rounded-xl border-2 border-dashed border-[#C9A961]/20">
-          <TbGift size={48} className="mx-auto mb-3 text-[#C9A961] opacity-40" />
-          <p className="text-[#B8B8C8] mb-2">No people added yet</p>
-          <p className="text-sm text-[#B8B8C8]/70">Add a person to start creating wishlist items</p>
+        <div className="space-y-3">
+          {filteredItems.map((item) => (
+            <div
+              key={item.id}
+              className={`glass-card rounded-2xl p-4 transition-all ${
+                item.completed ? "opacity-60" : ""
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <button
+                  onClick={() => handleToggleComplete(item.id, item.completed)}
+                  className="mt-0.5 text-[#D98A6C] hover:scale-110 transition-transform shrink-0"
+                >
+                  {item.completed ? (
+                    <IoCheckmarkCircle size={24} className="text-[#8FA88B]" />
+                  ) : (
+                    <IoEllipseOutline size={24} />
+                  )}
+                </button>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3
+                      className={`text-sm font-bold text-white ${
+                        item.completed ? "line-through text-[#A69B8D]" : ""
+                      }`}
+                    >
+                      {item.item_name}
+                    </h3>
+                    <button
+                      onClick={() => handleDeleteItem(item.id)}
+                      className="text-slate-500 hover:text-[#D98A6C] transition-colors shrink-0"
+                    >
+                      <IoTrash size={16} />
+                    </button>
+                  </div>
+
+                  {item.notes && (
+                    <p className="text-xs text-[#A69B8D] mt-1">{item.notes}</p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border uppercase ${
+                        priorityColors[item.priority] || priorityColors.medium
+                      }`}
+                    >
+                      {item.priority}
+                    </span>
+
+                    {item.source_platform && (
+                      <PlatformBadge platform={item.source_platform} />
+                    )}
+
+                    {(item.tags || []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-[#D3C9BC] border border-white/10 flex items-center gap-1"
+                      >
+                        <IoPricetag size={9} className="text-[#E8D5B7]" />
+                        {tag}
+                      </span>
+                    ))}
+
+                    {item.link_url && (
+                      <a
+                        href={item.link_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ml-auto text-xs font-semibold text-[#D98A6C] hover:text-[#E8D5B7] flex items-center gap-1 bg-[#D98A6C]/10 px-2.5 py-1 rounded-lg border border-[#D98A6C]/25"
+                      >
+                        Open Link
+                        <IoOpenOutline size={12} />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* Stats */}
-      {selectedPerson && currentWishList.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-4">
-          <div className="bg-[#252235] rounded-xl p-4 border-2 border-[#C9A961]/20 text-center">
-            <div className="text-3xl font-bold text-[#C9A961]">
-              {currentWishList.filter((w) => !w.completed).length}
-            </div>
-            <div className="text-sm text-[#B8B8C8]">Pending</div>
-          </div>
-          <div className="bg-[#252235] rounded-xl p-4 border-2 border-[#C9A961]/20 text-center">
-            <div className="text-3xl font-bold text-[#C9A961]">
-              {currentWishList.filter((w) => w.completed).length}
-            </div>
-            <div className="text-sm text-[#B8B8C8]">Completed</div>
-          </div>
-        </div>
-      )}
-
-      {/* Create Wish Item Modal */}
+      {/* Modal: Add Wishlist Item */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-          <div className="bg-[#252235] rounded-2xl p-6 w-full max-w-md border-2 border-[#C9A961]/20 shadow-2xl">
-            <h2 className="text-xl font-semibold text-[#C9A961] mb-4">Add New Wish</h2>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-md border border-white/10 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-white">
+                Save to {selectedPerson}'s WishList
+              </h3>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+              >
+                <IoClose size={20} />
+              </button>
+            </div>
             <form onSubmit={handleAddItem} className="space-y-4">
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Item Name
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  What is it?
                 </label>
                 <input
                   type="text"
-                  value={newItem.item_name}
-                  onChange={(e) => setNewItem({ ...newItem, item_name: e.target.value })}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
-                  placeholder="e.g., Gaming Console"
                   required
-                  autoFocus
+                  value={newItem.item_name}
+                  onChange={(e) =>
+                    setNewItem({ ...newItem, item_name: e.target.value })
+                  }
+                  placeholder="e.g., Matcha Cafe from TikTok, Jellycat Plush..."
+                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
                 />
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Person
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  Attach Link (Instagram, TikTok, Store, etc.)
                 </label>
-                <div className="text-[#C9A961] bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3">
-                  {selectedPerson}
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={newItem.link_url}
+                    onChange={(e) =>
+                      setNewItem({ ...newItem, link_url: e.target.value })
+                    }
+                    placeholder="https://www.tiktok.com/..."
+                    className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePasteLink}
+                    className="px-3 rounded-xl bg-white/10 hover:bg-white/15 text-[#EDE5DA] text-xs font-semibold flex items-center gap-1"
+                  >
+                    <IoClipboardOutline size={15} />
+                    Paste
+                  </button>
                 </div>
+                {newItem.link_url && (
+                  <div className="mt-1.5">
+                    <PlatformBadge platform={detectPlatform(newItem.link_url)} />
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Priority
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                  Tag what it's about
                 </label>
-                <div className="flex gap-2">
-                  {['high', 'medium', 'low'].map((priority) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {WISHLIST_TAGS.map((tag) => (
                     <button
-                      key={priority}
                       type="button"
-                      onClick={() => setNewItem({ ...newItem, priority })}
-                      className={`flex-1 px-4 py-2 rounded-lg capitalize font-medium transition-all ${
-                        newItem.priority === priority
-                          ? `${priorityStyles[priority].badge} ring-2 ring-[#F8F6F1] ring-offset-2 ring-offset-[#252235]`
-                          : 'bg-[#1A1625] text-[#B8B8C8] border-2 border-[#B8B8C8]/30'
+                      key={tag}
+                      onClick={() => toggleTag(tag)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                        newItem.tags.includes(tag)
+                          ? "bg-[#D98A6C]/25 border-[#D98A6C] text-white"
+                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
                       }`}
                     >
-                      {priority}
+                      {tag}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Icon
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  Notes (size, color, why you want it)
                 </label>
-                <div className="flex gap-2">
-                  {iconOptions.map((icon) => {
-                    const IconComponent = iconComponents[icon.value];
-                    return (
-                      <button
-                        key={icon.value}
-                        type="button"
-                        onClick={() => setNewItem({ ...newItem, icon: icon.value })}
-                        className={`flex-1 p-3 rounded-lg transition-all ${
-                          newItem.icon === icon.value
-                            ? 'bg-[#C9A961] text-[#1A1625] ring-2 ring-[#F8F6F1] ring-offset-2 ring-offset-[#252235]'
-                            : 'bg-[#1A1625] text-[#B8B8C8] border-2 border-[#B8B8C8]/30 hover:border-[#C9A961]'
-                        }`}
-                      >
-                        <IconComponent size={24} className="mx-auto" />
-                      </button>
-                    );
-                  })}
+                <textarea
+                  rows={2}
+                  value={newItem.notes}
+                  onChange={(e) =>
+                    setNewItem({ ...newItem, notes: e.target.value })
+                  }
+                  placeholder="Optional details..."
+                  className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-xs text-white outline-none focus:border-[#D98A6C] resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                  Priority
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {["high", "medium", "low"].map((p) => (
+                    <button
+                      type="button"
+                      key={p}
+                      onClick={() => setNewItem({ ...newItem, priority: p })}
+                      className={`py-2 rounded-xl text-xs font-bold uppercase border ${
+                        newItem.priority === p
+                          ? "bg-[#D98A6C]/25 border-[#D98A6C] text-white"
+                          : "bg-white/5 border-white/10 text-[#A69B8D]"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCreateModal(false);
-                    setNewItem({ item_name: '', priority: 'medium', icon: 'TbGift' });
-                  }}
-                  className="flex-1 px-4 py-3 rounded-xl bg-[#1A1625] text-[#B8B8C8] border-2 border-[#B8B8C8]/30 font-semibold hover:border-[#B8B8C8] transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-3 rounded-xl bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] font-bold hover:shadow-lg transition-all"
-                >
-                  Add Wish
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-[#D98A6C] hover:bg-[#E2997D] text-white font-bold text-sm"
+              >
+                Save to WishList
+              </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Add Person Modal */}
+      {/* Modal: Add Person */}
       {showPersonModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-          <div className="bg-[#252235] rounded-2xl p-6 w-full max-w-md border-2 border-[#C9A961]/20 shadow-2xl">
-            <h2 className="text-xl font-semibold text-[#C9A961] mb-4">Add New Person</h2>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-sm border border-white/10">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-white">Add Person</h3>
+              <button
+                onClick={() => setShowPersonModal(false)}
+                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+              >
+                <IoClose size={20} />
+              </button>
+            </div>
             <form onSubmit={handleAddPerson} className="space-y-4">
-              <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Person Name
-                </label>
-                <input
-                  type="text"
-                  value={newPerson}
-                  onChange={(e) => setNewPerson(e.target.value)}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
-                  placeholder="e.g., John"
-                  required
-                  autoFocus
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPersonModal(false);
-                    setNewPerson('');
-                  }}
-                  className="flex-1 px-4 py-3 rounded-xl bg-[#1A1625] text-[#B8B8C8] border-2 border-[#B8B8C8]/30 font-semibold hover:border-[#B8B8C8] transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-3 rounded-xl bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] font-bold hover:shadow-lg transition-all"
-                >
-                  Add Person
-                </button>
-              </div>
+              <input
+                type="text"
+                required
+                value={newPerson}
+                onChange={(e) => setNewPerson(e.target.value)}
+                placeholder="Name..."
+                className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D98A6C]"
+              />
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-[#D98A6C] hover:bg-[#E2997D] text-white font-bold text-sm"
+              >
+                Add
+              </button>
             </form>
           </div>
         </div>

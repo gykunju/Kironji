@@ -1,20 +1,63 @@
 import { Calendar } from "../components/ui/calendar";
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
-import { IoAdd, IoTrash, IoCalendar } from "react-icons/io5";
+import {
+  Plus,
+  Trash2,
+  Calendar as CalendarIcon,
+  X,
+  MapPin,
+  Clock,
+  Bell,
+  Pin,
+  Heart,
+  Utensils,
+  Plane,
+  Gift,
+  Sparkles,
+} from "lucide-react";
+import { withTimeout, safeSupabaseWrite } from "../lib/coupleStore";
+import { sendCoupleNotification } from "../lib/notifications";
+import BucketListMap from "../components/BucketListMap";
 import "react-day-picker/style.css";
+
+const LOCAL_EVENTS_KEY = "kironji_local_events_v1";
+
+const EVENT_CATEGORIES = [
+  { id: "date", label: "Date Night", Icon: Heart },
+  { id: "dinner", label: "Dinner", Icon: Utensils },
+  { id: "trip", label: "Trip", Icon: Plane },
+  { id: "anniversary", label: "Anniversary", Icon: Sparkles },
+  { id: "birthday", label: "Birthday", Icon: Gift },
+  { id: "reminder", label: "Reminder", Icon: Bell },
+];
+
+const REMINDER_OPTIONS = [
+  "None",
+  "At event time",
+  "1 hour before",
+  "1 day before",
+  "1 week before",
+];
 
 function Events() {
   const { user } = useAuth();
   const [date, setDate] = useState(new Date());
+  const [viewTab, setViewTab] = useState("calendar"); // 'calendar' | 'upcoming'
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+
   const [newEvent, setNewEvent] = useState({
-    title: '',
-    description: '',
-    color: 'bg-[#C9A961]'
+    title: "",
+    description: "",
+    category: "date",
+    time: "19:00",
+    location: "",
+    reminder: "1 day before",
+    pinToHome: true,
+    color: "bg-[#D98A6C]",
   });
 
   useEffect(() => {
@@ -24,259 +67,465 @@ function Events() {
   }, [user]);
 
   const fetchEvents = async () => {
+    const localRaw = localStorage.getItem(`${LOCAL_EVENTS_KEY}_${user.id}`);
+    const localEvents = localRaw
+      ? JSON.parse(localRaw).map((e) => ({ ...e, date: new Date(e.date) }))
+      : [];
+    setEvents(localEvents);
+    setLoading(false);
+
     try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('events')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('event_date', { ascending: true });
+      const { data, error } = await withTimeout(
+        supabase
+          .from("events")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("event_date", { ascending: true }),
+        2500
+      );
 
-      if (error) throw error;
+      if (error || !data) return;
 
-      const formattedEvents = data.map(event => ({
+      const formattedEvents = data.map((event) => ({
         id: event.id,
         date: new Date(event.event_date),
         title: event.title,
         description: event.description,
-        color: event.color || 'bg-[#C9A961]',
+        color: event.color || "bg-[#D98A6C]",
       }));
-
+      localEvents.forEach((le) => {
+        const idx = formattedEvents.findIndex((re) => re.id === le.id);
+        if (idx >= 0) formattedEvents[idx] = { ...formattedEvents[idx], ...le };
+        else formattedEvents.push(le);
+      });
       setEvents(formattedEvents);
-    } catch (error) {
-      console.error('Error fetching events:', error);
-    } finally {
-      setLoading(false);
+    } catch {
+      // Keep instant localEvents
     }
   };
 
-  const handleCreateEvent = async (e) => {
+  const handleCreateEvent = (e) => {
     e.preventDefault();
     if (!newEvent.title.trim() || !date) return;
 
-    try {
-      const { data, error } = await supabase
-        .from('events')
-        .insert([
-          {
-            user_id: user.id,
-            title: newEvent.title,
-            description: newEvent.description,
-            event_date: date.toISOString().split('T')[0],
-            color: newEvent.color,
-          }
-        ])
-        .select()
-        .single();
+    const formattedEvent = {
+      id: `evt_${Date.now()}`,
+      date: new Date(date),
+      title: newEvent.title.trim(),
+      description: newEvent.description.trim(),
+      category: newEvent.category,
+      time: newEvent.time,
+      location: newEvent.location.trim(),
+      reminder: newEvent.reminder,
+      pinToHome: newEvent.pinToHome,
+      color: newEvent.color,
+    };
 
-      if (error) throw error;
+    const next = [...events, formattedEvent];
+    setEvents(next);
+    localStorage.setItem(`${LOCAL_EVENTS_KEY}_${user.id}`, JSON.stringify(next));
+    setNewEvent({
+      title: "",
+      description: "",
+      category: "date",
+      time: "19:00",
+      location: "",
+      reminder: "1 day before",
+      pinToHome: true,
+      color: "bg-[#D98A6C]",
+    });
+    setShowCreateModal(false);
+    sendCoupleNotification(
+      "New Event Added",
+      `${formattedEvent.title} on ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+      "/events",
+      "kironji-event"
+    );
 
-      const formattedEvent = {
-        id: data.id,
-        date: new Date(data.event_date),
-        title: data.title,
-        description: data.description,
-        color: data.color,
-      };
-
-      setEvents([...events, formattedEvent]);
-      setNewEvent({ title: '', description: '', color: 'bg-[#C9A961]' });
-      setShowCreateModal(false);
-    } catch (error) {
-      console.error('Error creating event:', error);
-      alert('Failed to create event. Please try again.');
-    }
-  };
-
-  const handleDeleteEvent = async (eventId) => {
-    if (!confirm('Are you sure you want to delete this event?')) return;
-
-    try {
-      const { error } = await supabase
-        .from('events')
-        .delete()
-        .eq('id', eventId);
-
-      if (error) throw error;
-
-      setEvents(events.filter(e => e.id !== eventId));
-    } catch (error) {
-      console.error('Error deleting event:', error);
-      alert('Failed to delete event. Please try again.');
-    }
-  };
-
-  const getEventsForDate = (date) => {
-    return events.filter(
-      (event) =>
-        event.date.toDateString() === date.toDateString()
+    safeSupabaseWrite("events", () =>
+      supabase.from("events").insert([
+        {
+          user_id: user.id,
+          title: formattedEvent.title,
+          description: formattedEvent.description,
+          event_date: date.toISOString().split("T")[0],
+          color: formattedEvent.color,
+        },
+      ])
     );
   };
 
-  const selectedDateEvents = date ? getEventsForDate(date) : [];
+  const handleDeleteEvent = (eventId) => {
+    if (!confirm("Delete this event?")) return;
+    const next = events.filter((e) => e.id !== eventId);
+    setEvents(next);
+    localStorage.setItem(`${LOCAL_EVENTS_KEY}_${user.id}`, JSON.stringify(next));
+    safeSupabaseWrite("events", () =>
+      supabase.from("events").delete().eq("id", eventId)
+    );
+  };
 
-  const colorOptions = [
-    { name: 'Gold', value: 'bg-[#C9A961]' },
-    { name: 'Rose', value: 'bg-[#DBA39A]' },
-    { name: 'Lavender', value: 'bg-[#9BA3D4]' },
-    { name: 'Pink', value: 'bg-pink-400' },
-    { name: 'Purple', value: 'bg-purple-400' },
-  ];
+  const togglePinToHome = (eventId) => {
+    const next = events.map((e) =>
+      e.id === eventId ? { ...e, pinToHome: !e.pinToHome } : e
+    );
+    setEvents(next);
+    localStorage.setItem(`${LOCAL_EVENTS_KEY}_${user.id}`, JSON.stringify(next));
+  };
+
+  const selectedDateEvents = date
+    ? events.filter((event) => event.date.toDateString() === date.toDateString())
+    : [];
+
+  const upcomingEvents = [...events]
+    .filter((e) => e.date >= new Date(new Date().toDateString()))
+    .sort((a, b) => a.date - b.date);
+
+  const renderEventCard = (event) => {
+    const cat = EVENT_CATEGORIES.find((c) => c.id === event.category);
+    const CatIcon = cat?.Icon || CalendarIcon;
+    const daysUntil = Math.max(
+      0,
+      Math.ceil((event.date - new Date(new Date().toDateString())) / 86400000)
+    );
+
+    return (
+      <div
+        key={event.id}
+        className="glass-card rounded-2xl p-4 flex items-start justify-between gap-3"
+      >
+        <div className="flex items-start gap-3 flex-1 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#D98A6C]/15 border border-[#D98A6C]/25 flex items-center justify-center text-[#D98A6C] shrink-0 mt-0.5">
+            <CatIcon size={16} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-[#F5EFE6] font-bold text-sm">{event.title}</h3>
+              {cat && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-[#D3C9BC]">
+                  {cat.label}
+                </span>
+              )}
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D98A6C]/15 text-[#D98A6C] font-semibold">
+                {daysUntil === 0 ? "Today" : `In ${daysUntil}d`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#A69B8D] mt-1.5">
+              <span className="flex items-center gap-1">
+                <CalendarIcon size={12} />
+                {event.date.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </span>
+              {event.time && (
+                <span className="flex items-center gap-1">
+                  <Clock size={12} />
+                  {event.time}
+                </span>
+              )}
+              {event.location && (
+                <span className="flex items-center gap-1 text-[#E8D5B7]">
+                  <MapPin size={12} className="text-[#D98A6C]" />
+                  {event.location}
+                </span>
+              )}
+              {event.reminder && event.reminder !== "None" && (
+                <span className="flex items-center gap-1">
+                  <Bell size={11} />
+                  {event.reminder}
+                </span>
+              )}
+            </div>
+
+            {event.description && (
+              <p className="text-[#D3C9BC] text-xs mt-2 leading-relaxed">
+                {event.description}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1 shrink-0">
+          <button
+            onClick={() => togglePinToHome(event.id)}
+            title={event.pinToHome ? "Pinned to Home" : "Pin countdown to Home"}
+            className={`p-1.5 rounded-lg transition-colors ${
+              event.pinToHome
+                ? "text-[#D98A6C] bg-[#D98A6C]/15"
+                : "text-[#84796C] hover:text-[#E8D5B7]"
+            }`}
+          >
+            <Pin size={15} />
+          </button>
+          <button
+            onClick={() => handleDeleteEvent(event.id)}
+            className="text-[#84796C] hover:text-[#D98A6C] transition-colors p-1.5"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="min-h-screen gap-5 bg-[#1A1625] p-6 pb-24 flex flex-col">
-      <h1 className="text-2xl font-semibold text-[#C9A961] text-center">Events</h1>
+    <div className="min-h-screen gap-5 px-5 pt-7 pb-32 flex flex-col">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-[#F5EFE6]">Date Calendar</h1>
+          <p className="text-xs text-[#A69B8D] mt-0.5">
+            Plans, reminders & pinned countdowns
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="px-4 py-2.5 rounded-2xl bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] text-xs font-bold flex items-center gap-1.5"
+        >
+          <Plus size={16} />
+          Add Event
+        </button>
+      </div>
 
-      <button
-        onClick={() => setShowCreateModal(true)}
-        className="flex items-center justify-center gap-2 rounded-xl px-8 py-3 text-lg font-bold text-[#1A1625] bg-gradient-to-r from-[#DBA39A] to-[#C9A961] hover:shadow-lg hover:scale-[1.02] transition-all duration-300 border-2 border-[#DBA39A]/30"
-      >
-        <IoAdd size={24} />
-        Create Event
-      </button>
+      {/* View Switcher */}
+      <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl glass-card">
+        <button
+          onClick={() => setViewTab("calendar")}
+          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+            viewTab === "calendar"
+              ? "bg-[#D98A6C] text-[#14110F]"
+              : "text-[#A69B8D] hover:text-white"
+          }`}
+        >
+          Calendar
+        </button>
+        <button
+          onClick={() => setViewTab("upcoming")}
+          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+            viewTab === "upcoming"
+              ? "bg-[#D98A6C] text-[#14110F]"
+              : "text-[#A69B8D] hover:text-white"
+          }`}
+        >
+          Upcoming ({upcomingEvents.length})
+        </button>
+        <button
+          onClick={() => setViewTab("bucket")}
+          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+            viewTab === "bucket"
+              ? "bg-[#D98A6C] text-[#14110F]"
+              : "text-[#A69B8D] hover:text-white"
+          }`}
+        >
+          Bucket Map
+        </button>
+      </div>
 
       {loading ? (
         <div className="text-center py-12">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-[#C9A961] border-t-transparent"></div>
-          <p className="text-[#B8B8C8] mt-4">Loading events...</p>
+          <div className="inline-block animate-spin rounded-full h-9 w-9 border-2 border-[#D98A6C] border-t-transparent"></div>
         </div>
-      ) : (
+      ) : viewTab === "bucket" ? (
+        <BucketListMap userId={user?.id} />
+      ) : viewTab === "calendar" ? (
         <>
-          <div className="bg-[#252235] rounded-2xl p-4 border-2 border-[#C9A961]/20 shadow-xl">
+          <div className="glass-card rounded-3xl p-4 flex justify-center">
             <Calendar
               mode="single"
               selected={date}
               onSelect={setDate}
-              className="text-[#C9A961] rounded-xl"
+              className="text-[#F5EFE6] rounded-xl"
             />
           </div>
 
           {date && (
-            <div className="mt-4">
-              <h2 className="text-lg font-semibold text-[#C9A961] mb-3">
-                {date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+            <div className="space-y-3">
+              <h2 className="text-sm font-bold text-[#E8D5B7] px-1">
+                {date.toLocaleDateString("en-US", {
+                  month: "long",
+                  day: "numeric",
+                  year: "numeric",
+                })}
               </h2>
               {selectedDateEvents.length > 0 ? (
                 <div className="flex flex-col gap-3">
-                  {selectedDateEvents.map((event) => (
-                    <div
-                      key={event.id}
-                      className="bg-[#252235] rounded-xl p-4 border-2 border-[#C9A961]/20 shadow-lg"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 flex-1">
-                          <div className={`${event.color} rounded-lg w-3 h-3 mt-1.5 flex-shrink-0`}></div>
-                          <div className="flex-1">
-                            <h3 className="text-[#F8F6F1] font-semibold text-lg">{event.title}</h3>
-                            {event.description && (
-                              <p className="text-[#B8B8C8] text-sm mt-1">{event.description}</p>
-                            )}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleDeleteEvent(event.id)}
-                          className="text-red-400 hover:text-red-300 transition-colors p-2"
-                        >
-                          <IoTrash size={20} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                  {selectedDateEvents.map(renderEventCard)}
                 </div>
               ) : (
-                <div className="text-center py-12 bg-[#252235] rounded-xl border-2 border-dashed border-[#C9A961]/20">
-                  <IoCalendar className="mx-auto mb-3 text-[#C9A961] opacity-50" size={48} />
-                  <p className="text-[#B8B8C8]">No events scheduled for this day</p>
-                  <p className="text-sm text-[#B8B8C8]/70 mt-1">Create one using the button above</p>
+                <div className="text-center py-10 glass-card rounded-3xl">
+                  <CalendarIcon className="mx-auto mb-2 text-[#D98A6C]/60" size={32} />
+                  <p className="text-sm font-semibold text-[#F5EFE6]">
+                    Nothing scheduled for this day
+                  </p>
+                  <p className="text-xs text-[#A69B8D] mt-1">
+                    Tap "Add Event" to plan a date or set a reminder.
+                  </p>
                 </div>
               )}
             </div>
           )}
         </>
+      ) : (
+        <div className="space-y-3">
+          {upcomingEvents.length === 0 ? (
+            <div className="text-center py-12 glass-card rounded-3xl">
+              <CalendarIcon className="mx-auto mb-2 text-[#D98A6C]/60" size={32} />
+              <p className="text-sm font-semibold text-[#F5EFE6]">No upcoming events</p>
+              <p className="text-xs text-[#A69B8D] mt-1">
+                Create an event and pin it to see a countdown on Home.
+              </p>
+            </div>
+          ) : (
+            upcomingEvents.map(renderEventCard)
+          )}
+        </div>
       )}
 
-      {/* Create Event Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-          <div className="bg-[#252235] rounded-2xl p-6 w-full max-w-md border-2 border-[#C9A961]/20 shadow-2xl">
-            <h2 className="text-xl font-semibold text-[#C9A961] mb-4">Create New Event</h2>
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="glass-card bg-[#1B1613] rounded-3xl p-6 w-full max-w-md border border-white/10 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-[#F5EFE6]">Plan Event</h2>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="p-1.5 rounded-xl bg-white/5 text-[#A69B8D] hover:text-white"
+              >
+                <X size={20} />
+              </button>
+            </div>
             <form onSubmit={handleCreateEvent} className="space-y-4">
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
                   Event Title
                 </label>
                 <input
                   type="text"
                   value={newEvent.title}
                   onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all"
-                  placeholder="e.g., Coffee Date"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none"
+                  placeholder="e.g., Sunset Picnic at Karura"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Description (Optional)
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1.5">
+                  Category
                 </label>
-                <textarea
-                  value={newEvent.description}
-                  onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
-                  className="w-full bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3 text-[#F8F6F1] placeholder-[#B8B8C8] focus:border-[#C9A961] focus:outline-none transition-all resize-none"
-                  placeholder="Add details..."
-                  rows="3"
+                <div className="grid grid-cols-3 gap-1.5">
+                  {EVENT_CATEGORIES.map((catItem) => {
+                    const CatIcon = catItem.Icon;
+                    return (
+                    <button
+                      type="button"
+                      key={catItem.id}
+                      onClick={() => setNewEvent({ ...newEvent, category: catItem.id })}
+                      className={`py-2 px-2 rounded-xl text-[11px] font-semibold border flex items-center justify-center gap-1.5 ${
+                        newEvent.category === catItem.id
+                          ? "bg-[#D98A6C]/20 border-[#D98A6C] text-white"
+                          : "bg-white/5 border-white/10 text-[#D3C9BC]"
+                      }`}
+                    >
+                      <CatIcon size={12} className="text-[#D98A6C]" />
+                      {catItem.label}
+                    </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                    Date
+                  </label>
+                  <input
+                    type="date"
+                    value={date ? date.toISOString().split("T")[0] : ""}
+                    onChange={(e) => e.target.value && setDate(new Date(e.target.value))}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#D98A6C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                    Time
+                  </label>
+                  <input
+                    type="time"
+                    value={newEvent.time}
+                    onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#D98A6C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  Location / Venue
+                </label>
+                <input
+                  type="text"
+                  value={newEvent.location}
+                  onChange={(e) => setNewEvent({ ...newEvent, location: e.target.value })}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none"
+                  placeholder="Restaurant, park, or address..."
                 />
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Event Date
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  Reminder
                 </label>
-                <div className="text-[#C9A961] bg-[#1A1625] border-2 border-[#C9A961]/30 rounded-xl px-4 py-3">
-                  {date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-                </div>
+                <select
+                  value={newEvent.reminder}
+                  onChange={(e) => setNewEvent({ ...newEvent, reminder: e.target.value })}
+                  className="w-full bg-[#14110F] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D98A6C]"
+                >
+                  {REMINDER_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <label className="block text-[#F8F6F1] text-sm font-medium mb-2">
-                  Color
+                <label className="block text-xs font-medium text-[#D3C9BC] mb-1">
+                  Notes & Details
                 </label>
-                <div className="flex gap-2 flex-wrap">
-                  {colorOptions.map((color) => (
-                    <button
-                      key={color.value}
-                      type="button"
-                      onClick={() => setNewEvent({ ...newEvent, color: color.value })}
-                      className={`px-4 py-2 rounded-lg ${color.value} text-white font-medium transition-all ${
-                        newEvent.color === color.value
-                          ? 'ring-2 ring-[#F8F6F1] ring-offset-2 ring-offset-[#252235] scale-105'
-                          : 'opacity-70 hover:opacity-100'
-                      }`}
-                    >
-                      {color.name}
-                    </button>
-                  ))}
-                </div>
+                <textarea
+                  value={newEvent.description}
+                  onChange={(e) =>
+                    setNewEvent({ ...newEvent, description: e.target.value })
+                  }
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-[#84796C] focus:border-[#D98A6C] outline-none resize-none"
+                  placeholder="Dress code, reservation info, ideas..."
+                  rows="2"
+                />
               </div>
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCreateModal(false);
-                    setNewEvent({ title: '', description: '', color: 'bg-[#C9A961]' });
-                  }}
-                  className="flex-1 px-4 py-3 rounded-xl bg-[#1A1625] text-[#B8B8C8] border-2 border-[#B8B8C8]/30 font-semibold hover:border-[#B8B8C8] transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-3 rounded-xl bg-gradient-to-r from-[#DBA39A] to-[#C9A961] text-[#1A1625] font-bold hover:shadow-lg transition-all"
-                >
-                  Create Event
-                </button>
-              </div>
+              <label className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10 cursor-pointer">
+                <span className="text-xs font-semibold text-[#F5EFE6] flex items-center gap-2">
+                  <Pin size={14} className="text-[#D98A6C]" />
+                  Pin Countdown to Home Screen
+                </span>
+                <input
+                  type="checkbox"
+                  checked={newEvent.pinToHome}
+                  onChange={(e) =>
+                    setNewEvent({ ...newEvent, pinToHome: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-[#D98A6C]"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] font-bold text-sm"
+              >
+                Save Event
+              </button>
             </form>
           </div>
         </div>

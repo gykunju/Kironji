@@ -243,3 +243,73 @@ CREATE TRIGGER update_events_updated_at BEFORE UPDATE ON events
 
 CREATE TRIGGER update_wishlist_items_updated_at BEFORE UPDATE ON wishlist_items
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================================
+-- Kironji Couples App — Extended Schema Additions
+-- Run these in Supabase SQL Editor to enable cloud sync for
+-- couple status, settings, smart gallery tags/reviews, & links.
+-- ============================================================
+
+-- 1. Couple Settings (anniversary, relationship start, widget prefs)
+CREATE TABLE IF NOT EXISTS couple_settings (
+    user_id UUID PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    partner_name TEXT DEFAULT 'My Love',
+    relationship_start DATE DEFAULT '2024-02-14',
+    anniversary_date DATE DEFAULT '2024-02-14',
+    partner_code TEXT,
+    widgets JSONB DEFAULT '{"loveTimer":true,"partnerPulse":true,"dailySnap":true}'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE couple_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users manage own couple_settings" ON couple_settings
+    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- 2. Live Couple Status (mood, battery, location, social energy)
+CREATE TABLE IF NOT EXISTS couple_status (
+    user_id UUID PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    mood TEXT DEFAULT 'happy',
+    note TEXT DEFAULT '',
+    battery INTEGER DEFAULT 100,
+    charging BOOLEAN DEFAULT FALSE,
+    location_name TEXT DEFAULT '',
+    lat DOUBLE PRECISION,
+    lng DOUBLE PRECISION,
+    social_battery INTEGER DEFAULT 80,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE couple_status ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users manage own couple_status" ON couple_status
+    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- 3. Smart Gallery extensions on memories & photos
+ALTER TABLE memories
+    ADD COLUMN IF NOT EXISTS category TEXT DEFAULT 'date',
+    ADD COLUMN IF NOT EXISTS location TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS event_date DATE;
+
+ALTER TABLE photos
+    ADD COLUMN IF NOT EXISTS tag TEXT DEFAULT 'Date',
+    ADD COLUMN IF NOT EXISTS food_name TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS place_name TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS rating INTEGER DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS review TEXT DEFAULT '';
+
+-- 4. WishList link sharing & tags
+ALTER TABLE wishlist_items
+    ADD COLUMN IF NOT EXISTS link_url TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS source_platform TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS tags TEXT[] DEFAULT ARRAY['Gift'],
+    ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+
+-- 5. Fix Chat Room & Participant INSERT policies so Chats initializes cleanly
+CREATE POLICY "Authenticated users can create chat rooms" ON chat_rooms
+    FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Users can view participants in their rooms" ON chat_room_participants;
+CREATE POLICY "Users can view own chat participations" ON chat_room_participants
+    FOR SELECT USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can join chat rooms" ON chat_room_participants
+    FOR INSERT WITH CHECK (auth.uid() = user_id);
