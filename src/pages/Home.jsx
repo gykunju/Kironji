@@ -228,8 +228,13 @@ function Home() {
       )
       .subscribe();
 
+    const expiryTimer = setInterval(() => {
+      setPhotos((prev) => prev.filter(isSnapActive));
+    }, 60000);
+
     return () => {
       window.removeEventListener("kimi-sync", handleLiveSync);
+      clearInterval(expiryTimer);
       supabase.removeChannel(channel);
     };
   }, [user]);
@@ -314,17 +319,35 @@ function Home() {
     }
   };
 
+  const SNAP_TTL_MS = 24 * 60 * 60 * 1000;
+  const isSnapActive = (p) =>
+    p?.created_at && Date.now() - new Date(p.created_at).getTime() < SNAP_TTL_MS;
+
   const fetchPhotos = async () => {
+    const cutoffIso = new Date(Date.now() - SNAP_TTL_MS).toISOString();
     const localRaw = localStorage.getItem(`${LOCAL_PHOTOS_KEY}_${user.id}`);
-    const localPhotos = localRaw ? JSON.parse(localRaw) : [];
+    const localPhotos = (localRaw ? JSON.parse(localRaw) : []).filter(isSnapActive);
     setPhotos(localPhotos);
+    localStorage.setItem(`${LOCAL_PHOTOS_KEY}_${user.id}`, JSON.stringify(localPhotos.slice(0, 30)));
     setLoadingPhotos(false);
+
+    // Clean up expired daily snaps (keep anything saved to a gallery memory_id)
+    supabase
+      .from("photos")
+      .delete()
+      .is("memory_id", null)
+      .lt("created_at", cutoffIso)
+      .eq("user_id", user.id)
+      .then(() => {})
+      .catch(() => {});
 
     try {
       const { data, error } = await withTimeout(
         supabase
           .from("photos")
           .select("*")
+          .is("memory_id", null)
+          .gte("created_at", cutoffIso)
           .order("created_at", { ascending: false })
           .limit(30),
         2500
@@ -342,7 +365,7 @@ function Home() {
       const merged = [...remotePhotos];
       // Only keep unsynced local-only snaps so uploaded snaps never duplicate
       localPhotos.forEach((lp) => {
-        if (lp.pendingSync && !merged.some((rp) => rp.id === lp.id)) {
+        if (lp.pendingSync && isSnapActive(lp) && !merged.some((rp) => rp.id === lp.id)) {
           merged.push(lp);
         }
       });
