@@ -325,17 +325,17 @@ function WishList() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col px-5 pt-7 pb-32 gap-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Shared WishList</h1>
-          <p className="text-xs text-[#A69B8D]">
+    <div className="min-h-screen flex flex-col px-4 sm:px-5 pt-6 pb-32 gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold" style={{ color: "var(--text-main)" }}>Shared WishList</h1>
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
             Save gift ideas, TikToks & Instagram finds with tags
           </p>
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 rounded-2xl bg-[#D98A6C] hover:bg-[#E2997D] text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-black/30"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-full bg-[#D98A6C] hover:bg-[#E2997D] text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-black/30"
         >
           <IoAdd size={18} />
           Add Wish

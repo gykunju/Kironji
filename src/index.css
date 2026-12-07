@@ -53,9 +53,12 @@
   font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-body {
+html, body {
   background: var(--bg-page);
   color: var(--text-main);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.2s ease, color 0.2s ease;
@@ -139,13 +142,23 @@ body {
 [data-theme="light"] .rdp-root {
   --rdp-accent-color: #18181B;
   --rdp-accent-background-color: #FFE066;
+  --rdp-day-width: 38px;
+  --rdp-day-height: 38px;
   color: #18181B;
 }
 
 [data-theme="dark"] .rdp-root {
   --rdp-accent-color: #FF6B6B;
   --rdp-accent-background-color: rgba(255, 107, 107, 0.2);
+  --rdp-day-width: 38px;
+  --rdp-day-height: 38px;
   color: #FAFAFA;
+}
+
+@media (max-width: 639px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
 }
 
 * {

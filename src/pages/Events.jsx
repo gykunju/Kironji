@@ -286,17 +286,17 @@ function Events() {
   };
 
   return (
-    <div className="min-h-screen gap-5 px-5 pt-7 pb-32 flex flex-col">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[#F5EFE6]">Date Calendar</h1>
-          <p className="text-xs text-[#A69B8D] mt-0.5">
+    <div className="min-h-screen gap-5 px-4 sm:px-5 pt-6 pb-32 flex flex-col">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold" style={{ color: "var(--text-main)" }}>Date Calendar</h1>
+          <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
             Plans, reminders & pinned countdowns
           </p>
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 rounded-2xl bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] text-xs font-bold flex items-center gap-1.5"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-full bg-[#D98A6C] hover:bg-[#E2997D] text-[#14110F] text-xs font-bold flex items-center gap-1.5"
         >
           <Plus size={16} />
           Add Event
@@ -304,10 +304,10 @@ function Events() {
       </div>
 
       {/* View Switcher */}
-      <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl glass-card">
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl glass-card">
         <button
           onClick={() => setViewTab("calendar")}
-          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap truncate ${
             viewTab === "calendar"
               ? "bg-[#D98A6C] text-[#14110F]"
               : "text-[#A69B8D] hover:text-white"
@@ -317,7 +317,7 @@ function Events() {
         </button>
         <button
           onClick={() => setViewTab("upcoming")}
-          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap truncate ${
             viewTab === "upcoming"
               ? "bg-[#D98A6C] text-[#14110F]"
               : "text-[#A69B8D] hover:text-white"
@@ -327,7 +327,7 @@ function Events() {
         </button>
         <button
           onClick={() => setViewTab("bucket")}
-          className={`py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap truncate ${
             viewTab === "bucket"
               ? "bg-[#D98A6C] text-[#14110F]"
               : "text-[#A69B8D] hover:text-white"
@@ -345,7 +345,7 @@ function Events() {
         <BucketListMap userId={user?.id} />
       ) : viewTab === "calendar" ? (
         <>
-          <div className="glass-card rounded-3xl p-4 flex justify-center">
+          <div className="glass-card rounded-3xl p-2.5 sm:p-4 flex justify-center overflow-x-auto">
             <Calendar
               mode="single"
               selected={date}

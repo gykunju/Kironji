@@ -146,7 +146,7 @@ function DotsAndBoxes({
                     <button
                       type="button"
                       onClick={() => clickLine("h", r, c)}
-                      className="w-14 sm:w-16 h-3 rounded-full mx-0.5 transition-all"
+                      className="w-12 sm:w-16 h-3 rounded-full mx-0.5 transition-all"
                       style={{
                         backgroundColor:
                           game.hLines[r][c] === 1
@@ -169,7 +169,7 @@ function DotsAndBoxes({
                     <button
                       type="button"
                       onClick={() => clickLine("v", r, c)}
-                      className="w-3 h-14 sm:h-16 rounded-full transition-all"
+                      className="w-3 h-12 sm:h-16 rounded-full transition-all"
                       style={{
                         backgroundColor:
                           game.vLines[r][c] === 1
@@ -181,7 +181,7 @@ function DotsAndBoxes({
                     />
                     {c < SIZE - 1 && (
                       <div
-                        className="w-14 sm:w-16 h-14 sm:h-16 mx-0.5 rounded-xl flex items-center justify-center text-xs font-extrabold"
+                        className="w-12 sm:w-16 h-12 sm:h-16 mx-0.5 rounded-xl flex items-center justify-center text-xs font-extrabold"
                         style={{
                           backgroundColor:
                             game.boxes[r][c] === myRole

@@ -216,23 +216,24 @@ function Chats() {
             return (
               <div
                 key={msg.id}
-                className={`flex flex-col max-w-[78%] ${
+                className={`flex flex-col max-w-[82%] ${
                   isCurrentUser ? "self-end items-end" : "self-start items-start"
                 }`}
               >
                 {!isCurrentUser && (
-                  <span className="text-[11px] text-[#A69B8D] mb-1 ml-1">
+                  <span className="text-[11px] mb-1 ml-1" style={{ color: "var(--text-muted)" }}>
                     {msg.username}
                   </span>
                 )}
                 <div
                   className={`px-4 py-2.5 rounded-2xl ${
                     isCurrentUser
-                      ? "bg-[#D98A6C] text-[#14110F] font-medium rounded-br-sm"
-                      : "glass-card text-[#F5EFE6] rounded-bl-sm"
+                      ? "bg-[#18181B] text-white font-medium rounded-br-sm"
+                      : "glass-card rounded-bl-sm"
                   }`}
+                  style={!isCurrentUser ? { color: "var(--text-main)" } : undefined}
                 >
-                  <p className="text-sm leading-relaxed">{msg.content}</p>
+                  <p className="text-sm leading-relaxed break-words">{msg.content}</p>
                 </div>
                 <span className="text-[10px] text-[#84796C] mt-1 mx-1">
                   {new Date(msg.created_at).toLocaleTimeString([], {
@@ -258,7 +259,10 @@ function Chats() {
       </div>
 
       {/* Message Input */}
-      <div className="fixed bottom-20 left-3 right-3 z-40 flex justify-center pointer-events-none">
+      <div
+        className="fixed left-3 right-3 z-40 flex justify-center pointer-events-none"
+        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 78px)" }}
+      >
         <form
           onSubmit={handleSendMessage}
           className="pointer-events-auto w-full max-w-xl flex gap-2 items-center bg-[#1D1815]/95 backdrop-blur-xl rounded-2xl p-2 border border-[#F5E8D7]/10 shadow-xl"

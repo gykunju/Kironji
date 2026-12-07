@@ -599,13 +599,13 @@ function Home() {
       </header>
 
       {/* Streak & XP Strip above Together card */}
-      <div className="glass-card rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#FFE066] text-[#18181B]">
+      <div className="glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#FFE066] text-[#18181B] whitespace-nowrap shrink-0">
           <Flame size={13} />
           {coupleXP.streak} Day Streak
         </span>
         <span
-          className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full"
+          className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap shrink-0"
           style={{ backgroundColor: "#22A06B", color: "#FFFFFF" }}
         >
           <Trophy size={13} />
@@ -700,7 +700,7 @@ function Home() {
 
           <div className="grid grid-cols-2 gap-3">
             {/* You */}
-            <div className="glass-card rounded-[24px] p-4 flex flex-col justify-between gap-4">
+            <div className="glass-card rounded-[24px] p-3.5 sm:p-4 flex flex-col justify-between gap-4 min-w-0">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span

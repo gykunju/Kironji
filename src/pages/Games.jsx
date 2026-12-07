@@ -261,7 +261,7 @@ function Games() {
         </p>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1">
         {[
           { id: "All", label: "All", Icon: null },
           { id: "Competitive", label: "Competitive", Icon: Trophy },
@@ -273,7 +273,7 @@ function Games() {
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id)}
-              className="px-4 py-2 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-all"
+              className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-all"
               style={{
                 backgroundColor: active
                   ? isDark
@@ -302,25 +302,25 @@ function Games() {
             <button
               key={game.id}
               onClick={() => setActiveGame(game.id)}
-              className="text-left rounded-[24px] p-4 border-2 tactile-btn flex flex-col justify-between gap-3"
+              className="min-w-0 text-left rounded-[24px] p-3.5 sm:p-4 border-2 tactile-btn flex flex-col justify-between gap-3"
               style={{
                 backgroundColor: isDark ? game.darkBg : game.lightBg,
                 borderColor: isDark ? `${game.accent}40` : "rgba(24,24,27,0.1)",
                 color: isDark ? "#FAFAFA" : "#18181B",
               }}
             >
-              <div className="flex items-start justify-between gap-1">
+              <div className="flex items-start justify-between gap-1.5">
                 <div
-                  className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center shrink-0"
                   style={{
                     backgroundColor: isDark ? game.accent : "#18181B",
                     color: isDark ? "#18181B" : "#FFFFFF",
                   }}
                 >
-                  <Icon size={19} />
+                  <Icon size={18} />
                 </div>
                 <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                  className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full"
                   style={{
                     backgroundColor: isDark
                       ? "rgba(255,255,255,0.12)"
@@ -331,8 +331,8 @@ function Games() {
                   {game.mode === "Both" ? "2-in-1" : game.mode}
                 </span>
               </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+              <div className="min-w-0">
+                <h2 className="text-[13px] sm:text-base font-extrabold leading-snug break-words">
                   {game.title}
                 </h2>
                 <p className="text-[11px] opacity-75 mt-1 leading-snug line-clamp-2">

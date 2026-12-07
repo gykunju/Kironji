@@ -750,7 +750,7 @@ function Memories() {
             setNewCollection((prev) => ({ ...prev, owner: albumOwner }));
             setShowCreateCollection(true);
           }}
-          className="px-4 py-2 rounded-full text-white text-xs font-bold flex items-center gap-1.5 tactile-btn"
+          className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-white text-xs font-bold flex items-center gap-1.5 tactile-btn"
           style={{ backgroundColor: "#18181B" }}
         >
           <Plus size={15} />
@@ -759,28 +759,28 @@ function Memories() {
       </div>
 
       {/* Mode Switcher: Albums vs Foodie Reviews */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-full glass-card">
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full glass-card">
         <button
           onClick={() => setViewMode("collections")}
-          className="py-2 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+          className="py-2 px-2 rounded-full text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap truncate min-w-0"
           style={{
             backgroundColor: viewMode === "collections" ? "#18181B" : "transparent",
             color: viewMode === "collections" ? "#FFFFFF" : "var(--text-muted)",
           }}
         >
-          <Images size={14} />
-          Photo Albums
+          <Images size={14} className="shrink-0" />
+          <span className="truncate">Photo Albums</span>
         </button>
         <button
           onClick={() => setViewMode("foodie")}
-          className="py-2 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+          className="py-2 px-2 rounded-full text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap truncate min-w-0"
           style={{
             backgroundColor: viewMode === "foodie" ? "#FFE66D" : "transparent",
             color: viewMode === "foodie" ? "#18181B" : "var(--text-muted)",
           }}
         >
-          <Utensils size={14} />
-          Food & Reviews ({foodiePhotos.length})
+          <Utensils size={14} className="shrink-0" />
+          <span className="truncate">Food & Reviews ({foodiePhotos.length})</span>
         </button>
       </div>
 
@@ -797,7 +797,7 @@ function Memories() {
               <button
                 key={tab.id}
                 onClick={() => setAlbumOwner(tab.id)}
-                className="py-2.5 px-2 rounded-2xl text-xs font-extrabold border-2 flex items-center justify-center gap-1.5 transition-all"
+                className="min-w-0 py-2.5 px-1.5 sm:px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold border-2 flex items-center justify-center gap-1 transition-all"
                 style={{
                   backgroundColor: active
                     ? isDark

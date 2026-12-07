@@ -16,9 +16,12 @@ const navItems = [
 
 function Navigation() {
   return (
-    <div className="fixed bottom-3 left-3 right-3 z-50 flex justify-center pointer-events-none">
+    <div
+      className="fixed left-3 right-3 z-50 flex justify-center pointer-events-none"
+      style={{ bottom: "max(12px, env(safe-area-inset-bottom, 12px))" }}
+    >
       <nav
-        className="pointer-events-auto w-full max-w-xl flex items-center justify-between px-2 py-2 rounded-full backdrop-blur-xl border-[1.5px]"
+        className="pointer-events-auto w-full max-w-xl flex items-center justify-between px-1.5 py-2 rounded-full backdrop-blur-xl border-[1.5px]"
         style={{
           backgroundColor: "var(--bg-nav)",
           borderColor: "var(--border-card)",

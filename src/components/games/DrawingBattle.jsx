@@ -450,7 +450,7 @@ function DrawingBattle({
       </div>
 
       {mode === "battle" && (
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           {!battle.running && !battle.winner && isMyDrawTurn && (
             <button
               type="button"
@@ -459,7 +459,7 @@ function DrawingBattle({
                 setBattle(started);
                 if (isLive) sendEvent("battle_sync", { battle: started, clearCanvas: false });
               }}
-              className="flex-1 py-2.5 rounded-full text-xs font-bold border tactile-btn"
+              className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border tactile-btn whitespace-nowrap"
               style={{
                 backgroundColor: "#FFE066",
                 color: "#18181B",
@@ -473,9 +473,9 @@ function DrawingBattle({
             type="button"
             onClick={handleGuessed}
             disabled={Boolean(battle.winner) || (isLive && battle.activeDrawer !== myRole)}
-            className="flex-1 py-2.5 rounded-full bg-[#22A06B] text-white text-xs font-bold tactile-btn disabled:opacity-40"
+            className="flex-1 py-2.5 px-4 rounded-full bg-[#22A06B] text-white text-xs font-bold tactile-btn whitespace-nowrap disabled:opacity-40"
           >
-            Partner Guessed! (Pause & Pass Turn)
+            Guessed! Pass Turn
           </button>
         </div>
       )}
