@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { withTimeout, safeSupabaseWrite } from "../lib/coupleStore";
 import { broadcastCoupleEvent } from "../lib/notifications";
+import { queueableSupabaseWrite } from "../lib/offlineQueue";
 import BucketListMap from "../components/BucketListMap";
 import "react-day-picker/style.css";
 
@@ -150,17 +151,23 @@ function Events() {
       user.id
     );
 
-    safeSupabaseWrite("events", () =>
-      supabase.from("events").insert([
-        {
-          user_id: user.id,
-          title: formattedEvent.title,
-          description: formattedEvent.description,
-          event_date: date.toISOString().split("T")[0],
-          color: formattedEvent.color,
-        },
-      ])
-    );
+    queueableSupabaseWrite({
+      table: "events",
+      op: "insert",
+      payload: {
+        user_id: user.id,
+        title: formattedEvent.title,
+        description: formattedEvent.description,
+        event_date: date.toISOString().split("T")[0],
+        color: formattedEvent.color,
+      },
+      broadcastType: "event",
+      broadcastPayload: {
+        title: formattedEvent.title,
+        dateLabel: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      },
+      userId: user.id,
+    });
   };
 
   const handleDeleteEvent = (eventId) => {

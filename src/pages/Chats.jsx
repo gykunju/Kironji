@@ -3,6 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../lib/supabase";
 import { withTimeout } from "../lib/coupleStore";
 import { broadcastCoupleEvent } from "../lib/notifications";
+import { queueableSupabaseWrite } from "../lib/offlineQueue";
 import { IoSend, IoChatbubbles } from "react-icons/io5";
 
 const LOCAL_CHAT_KEY = "kironji_local_chat_messages_v1";
@@ -177,16 +178,18 @@ function Chats() {
     broadcastCoupleEvent("chat", localMsg, user.id);
 
     if (!isLocalMode && chatRoom?.id) {
-      withTimeout(
-        supabase.from("messages").insert([
-          {
-            room_id: chatRoom.id,
-            user_id: user.id,
-            content: messageContent,
-          },
-        ]),
-        3000
-      ).catch(() => {});
+      queueableSupabaseWrite({
+        table: "messages",
+        op: "insert",
+        payload: {
+          room_id: chatRoom.id,
+          user_id: user.id,
+          content: messageContent,
+        },
+        broadcastType: "chat",
+        broadcastPayload: localMsg,
+        userId: user.id,
+      });
     }
   };
 

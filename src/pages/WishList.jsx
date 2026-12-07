@@ -15,6 +15,7 @@ import {
 } from "react-icons/io5";
 import { withTimeout } from "../lib/coupleStore";
 import { broadcastCoupleEvent } from "../lib/notifications";
+import { queueableSupabaseWrite } from "../lib/offlineQueue";
 import KiMiLoader from "../components/KiMiLoader";
 import { FaInstagram, FaTiktok, FaYoutube, FaPinterest } from "react-icons/fa";
 
@@ -251,19 +252,21 @@ function WishList() {
     setShowCreateModal(false);
     broadcastCoupleEvent("wishlist", { ...createdItem, person: selectedPerson }, user.id);
 
-    withTimeout(
-      supabase.from("wishlist_items").insert([
-        {
-          user_id: user.id,
-          person_name: selectedPerson,
-          item_name: createdItem.item_name,
-          priority: createdItem.priority,
-          icon: "TbGift",
-          completed: false,
-        },
-      ]),
-      3000
-    ).catch(() => {});
+    queueableSupabaseWrite({
+      table: "wishlist_items",
+      op: "insert",
+      payload: {
+        user_id: user.id,
+        person_name: selectedPerson,
+        item_name: createdItem.item_name,
+        priority: createdItem.priority,
+        icon: "TbGift",
+        completed: false,
+      },
+      broadcastType: "wishlist",
+      broadcastPayload: { ...createdItem, person: selectedPerson },
+      userId: user.id,
+    });
   };
 
   const handleToggleComplete = async (itemId, currentStatus) => {

@@ -6,6 +6,7 @@ import { subscribeToCoupleRealtimeNotifications } from './lib/notifications'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navigation from './components/Navigation'
 import KiMiLoader from './components/KiMiLoader'
+import OfflineBanner from './components/OfflineBanner'
 import './App.css'
 
 const Home = lazy(() => import('./pages/Home'))
@@ -77,6 +78,7 @@ function AppRoutes() {
       </div>
 
       <div className="max-w-3xl mx-auto relative z-10 safe-area-top">
+        <OfflineBanner />
         <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/signin" element={user ? <Navigate to="/" replace /> : <SignIn />} />

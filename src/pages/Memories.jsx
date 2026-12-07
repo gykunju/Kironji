@@ -30,6 +30,7 @@ import {
   saveImageToDevice,
 } from "../lib/coupleStore";
 import { broadcastCoupleEvent } from "../lib/notifications";
+import { queueableSupabaseWrite } from "../lib/offlineQueue";
 import KiMiLoader from "../components/KiMiLoader";
 
 const LOCAL_COLLECTIONS_KEY = "kironji_smart_collections_v1";
@@ -225,15 +226,18 @@ function Memories() {
     setShowCreateCollection(false);
     broadcastCoupleEvent("collection", created, user.id);
 
-    safeSupabaseWrite("memories", () =>
-      supabase.from("memories").insert([
-        {
-          user_id: user.id,
-          title: created.title,
-          thumbnail_url: fallbackThumb,
-        },
-      ])
-    );
+    queueableSupabaseWrite({
+      table: "memories",
+      op: "insert",
+      payload: {
+        user_id: user.id,
+        title: created.title,
+        thumbnail_url: fallbackThumb,
+      },
+      broadcastType: "collection",
+      broadcastPayload: created,
+      userId: user.id,
+    });
   };
 
   const handleDeleteCollection = (colId, e) => {
@@ -314,16 +318,19 @@ function Memories() {
       user.id
     );
 
-    safeSupabaseWrite("photos", () =>
-      supabase.from("photos").insert([
-        {
-          user_id: user.id,
-          memory_id: selectedCollection.id,
-          image_url: savedPhoto.image,
-          caption: savedPhoto.caption || savedPhoto.food_name || "Memory",
-        },
-      ])
-    );
+    queueableSupabaseWrite({
+      table: "photos",
+      op: "insert",
+      payload: {
+        user_id: user.id,
+        memory_id: selectedCollection.id,
+        image_url: savedPhoto.image,
+        caption: savedPhoto.caption || savedPhoto.food_name || "Memory",
+      },
+      broadcastType: "collection_photo",
+      broadcastPayload: { ...savedPhoto, albumTitle: selectedCollection.title },
+      userId: user.id,
+    });
   };
 
   const handleDeletePhoto = (photoId) => {

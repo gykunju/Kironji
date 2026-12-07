@@ -37,14 +37,14 @@ function markTableMissing(tableName) {
 }
 
 export async function safeSupabaseWrite(tableName, operation) {
-  if (isTableMissing(tableName)) return;
+  if (isTableMissing(tableName) || !navigator.onLine) return;
   try {
     const res = await withTimeout(operation(), 3000);
-    if (res?.error && (res.error.code === 'PGRST205' || res.status === 404 || res.error.message?.includes('404'))) {
+    if (res?.error && (res.error.code === 'PGRST205' || res.status === 404)) {
       markTableMissing(tableName);
     }
   } catch {
-    markTableMissing(tableName);
+    // Do not mark missing on network/offline timeouts
   }
 }
 

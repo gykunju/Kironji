@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext({})
 const PROFILE_CACHE_KEY = 'kironji_cached_profile_v1'
+const USER_CACHE_KEY = 'kironji_cached_user_v1'
 
 export const useAuth = () => {
   const context = useContext(AuthContext)
@@ -40,23 +41,56 @@ export const AuthProvider = ({ children }) => {
       .getSession()
       .then(({ data: { session } }) => {
         if (!mounted) return
-        setUser(session?.user ?? null)
         if (session?.user) {
+          setUser(session.user)
+          localStorage.setItem(USER_CACHE_KEY, JSON.stringify(session.user))
           hydrateProfile(session.user.id)
+        } else if (!navigator.onLine) {
+          // Offline fallback: keep cached user session instead of signing out
+          const cachedUser = localStorage.getItem(USER_CACHE_KEY)
+          if (cachedUser) {
+            const parsed = JSON.parse(cachedUser)
+            setUser(parsed)
+            hydrateProfile(parsed.id)
+          } else {
+            setUser(null)
+          }
+        } else {
+          setUser(null)
         }
         // Unblock UI immediately once local session is read
         setLoading(false)
       })
       .catch(() => {
-        if (mounted) setLoading(false)
+        if (!mounted) return
+        try {
+          const cachedUser = localStorage.getItem(USER_CACHE_KEY)
+          if (cachedUser) {
+            const parsed = JSON.parse(cachedUser)
+            setUser(parsed)
+            hydrateProfile(parsed.id)
+          }
+        } catch {
+          // ignore
+        }
+        setLoading(false)
       })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return
-      setUser(session?.user ?? null)
+      if (event === 'SIGNED_OUT') {
+        localStorage.removeItem(USER_CACHE_KEY)
+        setUser(null)
+        setProfile(null)
+        setLoading(false)
+        return
+      }
       if (session?.user) {
+        setUser(session.user)
+        localStorage.setItem(USER_CACHE_KEY, JSON.stringify(session.user))
         hydrateProfile(session.user.id)
-      } else {
+      } else if (navigator.onLine) {
+        setUser(null)
         setProfile(null)
       }
       setLoading(false)

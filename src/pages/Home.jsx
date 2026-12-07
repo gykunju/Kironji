@@ -35,6 +35,7 @@ import {
   getNotificationPermission,
   requestNotificationPermission,
 } from "../lib/notifications";
+import { queueableSupabaseWrite } from "../lib/offlineQueue";
 import {
   getCoupleSettings,
   saveCoupleSettings,
@@ -420,37 +421,31 @@ function Home() {
     broadcastCoupleEvent("snap", { caption: captionText }, user?.id);
 
     if (user?.id) {
-      try {
-        const { data, error } = await withTimeout(
-          supabase
-            .from("photos")
-            .insert([
-              {
-                user_id: user.id,
-                image_url: previewCopy,
-                caption: captionText,
-              },
-            ])
-            .select()
-            .single(),
-          4000
-        );
-        if (!error && data) {
-          const synced = {
-            id: data.id,
-            img: data.image_url,
-            caption: data.caption,
-            created_at: data.created_at,
-            pendingSync: false,
-          };
-          setPhotos((prev) => prev.map((p) => (p.id === tempId ? synced : p)));
-          const latestLocal = JSON.parse(
-            localStorage.getItem(`${LOCAL_PHOTOS_KEY}_${user.id}`) || "[]"
-          ).map((p) => (p.id === tempId ? synced : p));
-          localStorage.setItem(`${LOCAL_PHOTOS_KEY}_${user.id}`, JSON.stringify(latestLocal));
-        }
-      } catch {
-        // Keep pendingSync local item
+      const res = await queueableSupabaseWrite({
+        table: "photos",
+        op: "insert",
+        payload: {
+          user_id: user.id,
+          image_url: previewCopy,
+          caption: captionText,
+        },
+        broadcastType: "snap",
+        broadcastPayload: { caption: captionText },
+        userId: user.id,
+      });
+      if (res?.data) {
+        const synced = {
+          id: res.data.id,
+          img: res.data.image_url,
+          caption: res.data.caption,
+          created_at: res.data.created_at,
+          pendingSync: false,
+        };
+        setPhotos((prev) => prev.map((p) => (p.id === tempId ? synced : p)));
+        const latestLocal = JSON.parse(
+          localStorage.getItem(`${LOCAL_PHOTOS_KEY}_${user.id}`) || "[]"
+        ).map((p) => (p.id === tempId ? synced : p));
+        localStorage.setItem(`${LOCAL_PHOTOS_KEY}_${user.id}`, JSON.stringify(latestLocal));
       }
     }
   };
